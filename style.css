@@ -7549,9 +7549,9 @@ body.admin-body.app-shell-body .admin-gatekeeper-card .fintech-card-hero {
 }
 
 .upi-qr-thumb {
-    width: 104px;
-    height: 104px;
-    padding: 5px;
+    width: 116px;
+    height: 116px;
+    padding: 6px;
     border-radius: 10px;
     background: #ffffff;
     box-shadow: 0 6px 16px rgba(0, 0, 0, 0.35);
@@ -8806,9 +8806,9 @@ body.app-shell-body:not(.admin-body) .btn {
 
     /* Step 3 (₹399) & Upgrade (₹199) Compact Scan + Pay */
     .upi-qr-thumb {
-        width: 86px;
-        height: 86px;
-        padding: 4px;
+        width: 98px;
+        height: 98px;
+        padding: 5px;
     }
 
     .upi-qr-pay-card {

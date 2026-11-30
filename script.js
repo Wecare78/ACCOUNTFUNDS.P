@@ -782,6 +782,8 @@ async function prefetchAndDecodeChimeBuffer() {
     return _decodeChimePromise;
 }
 
+let _isRealSoundActive = false;
+
 function unlockNotificationAudio() {
     try {
         const ctx = getSharedAudioContext();
@@ -789,7 +791,7 @@ function unlockNotificationAudio() {
             ctx.resume().catch(() => {});
         }
         void prefetchAndDecodeChimeBuffer();
-        if (_audioUnlocked) return;
+        if (_audioUnlocked || _isRealSoundActive) return;
 
         const audio = initTruecallerAudioElement();
         if (audio && audio.paused) {
@@ -800,14 +802,18 @@ function unlockNotificationAudio() {
             const p = audio.play();
             if (p && typeof p.then === 'function') {
                 p.then(() => {
-                    audio.pause();
-                    try { audio.currentTime = 0; } catch {}
-                    audio.muted = prevMuted;
-                    audio.volume = 0.96;
+                    if (!_isRealSoundActive) {
+                        audio.pause();
+                        try { audio.currentTime = 0; } catch {}
+                        audio.muted = prevMuted;
+                        audio.volume = 0.96;
+                    }
                     _audioUnlocked = true;
                 }).catch(() => {
-                    audio.muted = prevMuted;
-                    audio.volume = prevVol || 0.96;
+                    if (!_isRealSoundActive) {
+                        audio.muted = prevMuted;
+                        audio.volume = prevVol || 0.96;
+                    }
                 });
             }
         } else if (ctx && ctx.state === 'running') {
@@ -911,22 +917,40 @@ function playNotificationSound(txnId) {
         } else {
             const audio = initTruecallerAudioElement();
             if (audio) {
+                _isRealSoundActive = true;
                 _stopAnyPlayingTruecallerSound();
                 audio.muted = false;
                 audio.volume = 0.96;
                 try { audio.currentTime = 0; } catch {}
+                if (audio.readyState === 0) {
+                    try { audio.load(); } catch {}
+                }
                 const playPromise = audio.play();
-                if (playPromise && typeof playPromise.catch === 'function') {
-                    playPromise.catch(() => {
-                        if (_decodedChimeBuffer && ctx) {
-                            ctx.resume().then(() => {
+                if (playPromise && typeof playPromise.then === 'function') {
+                    playPromise.then(() => {
+                        _audioUnlocked = true;
+                        setTimeout(() => { _isRealSoundActive = false; }, 1600);
+                    }).catch(() => {
+                        _isRealSoundActive = false;
+                        if (ctx) {
+                            ctx.resume().then(async () => {
+                                if (!_decodedChimeBuffer) {
+                                    await prefetchAndDecodeChimeBuffer();
+                                }
                                 _playDecodedTruecallerBuffer();
                             }).catch(() => {});
                         }
                     });
+                } else {
+                    setTimeout(() => { _isRealSoundActive = false; }, 1600);
                 }
-            } else {
-                _playDecodedTruecallerBuffer();
+            } else if (ctx) {
+                ctx.resume().then(async () => {
+                    if (!_decodedChimeBuffer) {
+                        await prefetchAndDecodeChimeBuffer();
+                    }
+                    _playDecodedTruecallerBuffer();
+                }).catch(() => {});
             }
         }
     } catch {}

@@ -1,9 +1,23 @@
 import tailwindcss from '@tailwindcss/vite';
 import react from '@vitejs/plugin-react';
+import fs from 'fs';
 import path from 'path';
 import {defineConfig} from 'vite';
 
+const adminDirEntry = path.resolve(__dirname, 'admin/index.html');
+const adminRootEntry = path.resolve(__dirname, 'admin.html');
+
 export default defineConfig(() => {
+  const input: Record<string, string> = {
+    main: path.resolve(__dirname, 'index.html'),
+    dashboard: path.resolve(__dirname, 'dashboard.html'),
+  };
+  if (fs.existsSync(adminDirEntry)) {
+    input.admin = adminDirEntry;
+  } else if (fs.existsSync(adminRootEntry)) {
+    input.admin = adminRootEntry;
+  }
+
   return {
     base: './',
     plugins: [react(), tailwindcss()],
@@ -14,11 +28,7 @@ export default defineConfig(() => {
     },
     build: {
       rollupOptions: {
-        input: {
-          main: path.resolve(__dirname, 'index.html'),
-          dashboard: path.resolve(__dirname, 'dashboard.html'),
-          admin: path.resolve(__dirname, 'admin/index.html'),
-        },
+        input,
       },
     },
     server: {

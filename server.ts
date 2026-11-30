@@ -1288,7 +1288,15 @@ async function startServer() {
     app.use('/admin/assets', express.static(path.resolve(__dirname, 'dist', 'assets')));
     app.use(express.static(path.resolve(__dirname, 'dist')));
     app.get(['/admin', '/admin/', '/admin/index.html', '/admin.html'], (_req: Request, res: Response) => {
-      res.sendFile(path.resolve(__dirname, 'dist', 'admin', 'index.html'));
+      const adminDirHtml = path.resolve(__dirname, 'dist', 'admin', 'index.html');
+      const adminRootHtml = path.resolve(__dirname, 'dist', 'admin.html');
+      if (fs.existsSync(adminDirHtml)) {
+        return res.sendFile(adminDirHtml);
+      }
+      if (fs.existsSync(adminRootHtml)) {
+        return res.sendFile(adminRootHtml);
+      }
+      return res.sendFile(path.resolve(__dirname, 'dist', 'index.html'));
     });
     app.get(['/dashboard', '/dashboard.html'], (_req: Request, res: Response) => {
       res.sendFile(path.resolve(__dirname, 'dist', 'dashboard.html'));
