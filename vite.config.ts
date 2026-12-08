@@ -2,10 +2,28 @@ import tailwindcss from '@tailwindcss/vite';
 import react from '@vitejs/plugin-react';
 import fs from 'fs';
 import path from 'path';
-import {defineConfig} from 'vite';
+import {defineConfig, type Plugin} from 'vite';
 
 const adminDirEntry = path.resolve(__dirname, 'admin/index.html');
 const adminRootEntry = path.resolve(__dirname, 'admin.html');
+
+function copyRuntimeAssetsPlugin(): Plugin {
+  return {
+    name: 'copy-runtime-assets-web',
+    closeBundle() {
+      const pairs = [
+        [path.resolve(__dirname, 'assets'), path.resolve(__dirname, 'dist', 'assets')],
+        [path.resolve(__dirname, 'admin', 'assets'), path.resolve(__dirname, 'dist', 'admin', 'assets')],
+      ];
+      for (const [src, dest] of pairs) {
+        if (fs.existsSync(src)) {
+          fs.mkdirSync(dest, {recursive: true});
+          fs.cpSync(src, dest, {recursive: true});
+        }
+      }
+    },
+  };
+}
 
 export default defineConfig(() => {
   const input: Record<string, string> = {
@@ -20,7 +38,7 @@ export default defineConfig(() => {
 
   return {
     base: './',
-    plugins: [react(), tailwindcss()],
+    plugins: [react(), tailwindcss(), copyRuntimeAssetsPlugin()],
     resolve: {
       alias: {
         '@': path.resolve(__dirname, '.'),

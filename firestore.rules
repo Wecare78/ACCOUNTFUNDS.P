@@ -169,11 +169,32 @@ service cloud.firestore {
       allow delete: if isValidId(logId) && hasActiveContext();
     }
 
+    function isValidAppUpdateConfig(data, configId) {
+      return data is map &&
+        data.keys().hasAll(['id', 'minRequiredCode', 'latestVersionName', 'apkDownloadUrl', 'forceUpdate', 'updatedAt']) &&
+        data.keys().hasOnly(['id', 'minRequiredCode', 'latestVersionName', 'apkDownloadUrl', 'releaseNotes', 'forceUpdate', 'updatedAt']) &&
+        data.id is string && data.id == configId && data.id == 'app_update' && data.id.size() <= 64 &&
+        data.minRequiredCode is number && data.minRequiredCode >= 1 && data.minRequiredCode <= 999999 &&
+        data.latestVersionName is string && data.latestVersionName.size() >= 1 && data.latestVersionName.size() <= 32 &&
+        data.apkDownloadUrl is string && data.apkDownloadUrl.size() <= 500 &&
+        (!('releaseNotes' in data) || (data.releaseNotes is string && data.releaseNotes.size() <= 500)) &&
+        data.forceUpdate is bool &&
+        data.updatedAt is string && data.updatedAt.size() <= 64;
+    }
+
     match /af_p2_smsLogs/{smsId} {
       allow get: if isValidId(smsId) && hasActiveContext();
       allow list: if hasActiveContext();
       allow create: if isValidId(smsId) && isValidSmsLog(incoming(), smsId);
       allow delete: if isValidId(smsId) && hasActiveContext();
+    }
+
+    match /af_p2_config/{configId} {
+      allow get: if isValidId(configId) && configId == 'app_update' && hasActiveContext();
+      allow create: if isValidId(configId) && hasActiveContext() && isValidAppUpdateConfig(incoming(), configId);
+      allow update: if isValidId(configId) && hasActiveContext() &&
+        isValidAppUpdateConfig(incoming(), configId) &&
+        incoming().id == existing().id;
     }
 
     // Legacy Project Collections (preserved so prior panel stays intact)

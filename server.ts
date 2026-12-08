@@ -103,12 +103,23 @@ interface SmsLog {
   timestamp: string;
 }
 
+interface AppUpdateConfig {
+  id: string;
+  minRequiredCode: number;
+  latestVersionName: string;
+  apkDownloadUrl: string;
+  releaseNotes: string;
+  forceUpdate: boolean;
+  updatedAt: string;
+}
+
 interface PersistedDatabase {
   users: Record<string, UserRecord>;
   utrs: UtrRecord[];
   activityLogs: ActivityLog[];
   smsLogs: SmsLog[];
   adminTokens: string[];
+  appUpdateConfig?: AppUpdateConfig | null;
 }
 
 function createEmptyDatabase(): PersistedDatabase {
@@ -118,6 +129,7 @@ function createEmptyDatabase(): PersistedDatabase {
     activityLogs: [],
     smsLogs: [],
     adminTokens: [],
+    appUpdateConfig: null,
   };
 }
 
@@ -149,6 +161,7 @@ function loadDatabase(): PersistedDatabase {
         activityLogs,
         smsLogs: Array.isArray(parsed.smsLogs) ? parsed.smsLogs : [],
         adminTokens: Array.isArray(parsed.adminTokens) ? parsed.adminTokens : [],
+        appUpdateConfig: parsed.appUpdateConfig || null,
       };
       return loaded;
     }
@@ -1319,6 +1332,49 @@ async function startServer() {
     saveDatabase(db);
     broadcastServerEvent('admin_clear_sms');
     return res.json({ success: true });
+  });
+
+  app.get('/api/app/update-config', (_req: Request, res: Response) => {
+    const defaultConfig: AppUpdateConfig = {
+      id: 'app_update',
+      minRequiredCode: 2,
+      latestVersionName: '2.0.0',
+      apkDownloadUrl: 'https://github.com/Wecare78/ACCOUNTFUNDS.P/releases/download/latest-apk/AccountFunds.apk',
+      releaseNotes: 'A new update is available. Please download and install the latest version to continue.',
+      forceUpdate: false,
+      updatedAt: '',
+    };
+    return res.json({
+      success: true,
+      config: db.appUpdateConfig || defaultConfig,
+    });
+  });
+
+  app.post('/api/admin/app-update', (req: Request, res: Response) => {
+    if (!isAdminTokenValid(req)) {
+      return res.status(401).json({ success: false, message: 'Admin authentication required.' });
+    }
+    const body = req.body || {};
+    const minCodeRaw = Number(body.minRequiredCode);
+    const cleanConfig: AppUpdateConfig = {
+      id: 'app_update',
+      minRequiredCode: Number.isFinite(minCodeRaw) && minCodeRaw >= 1 ? Math.floor(minCodeRaw) : 2,
+      latestVersionName: String(body.latestVersionName || '2.0.0').trim().slice(0, 32) || '2.0.0',
+      apkDownloadUrl:
+        String(
+          body.apkDownloadUrl ||
+            'https://github.com/Wecare78/ACCOUNTFUNDS.P/releases/download/latest-apk/AccountFunds.apk'
+        )
+          .trim()
+          .slice(0, 600),
+      releaseNotes: String(body.releaseNotes || '').trim().slice(0, 600),
+      forceUpdate: Boolean(body.forceUpdate),
+      updatedAt: String(body.updatedAt || new Date().toISOString()).slice(0, 64),
+    };
+    db.appUpdateConfig = cleanConfig;
+    saveDatabase(db);
+    broadcastServerEvent('admin_app_update', { config: cleanConfig });
+    return res.json({ success: true, config: cleanConfig });
   });
 
   // ----------------------------------------

@@ -4,12 +4,15 @@ const NS = 'af_p2_';
 const k = (name) => `${NS}${name}`;
 const CLOUD_CFG_STORAGE_KEY = k('cloud_config');
 const ADMIN_TOKEN_KEY = k('admin_token');
+const APP_UPDATE_STORAGE_KEY = k('app_update_config');
+const APP_UPDATE_DOC_ID = 'app_update';
 
 const COLLECTIONS = {
   users: 'af_p2_users',
   utrs: 'af_p2_utrs',
   activityLogs: 'af_p2_activityLogs',
   smsLogs: 'af_p2_smsLogs',
+  config: 'af_p2_config',
 };
 
 const OperationType = {
@@ -413,6 +416,13 @@ let firestoreRuntimePromise = null;
 let firestoreContext = null; // { db, fs, app }
 let fsQuotaUntil = 0;
 
+function getFirestoreUpgradeUrl() {
+  const cfg = getActiveCloudConfig()?.firestoreConfig || {};
+  const pid = cfg.projectId || 'eminent-isomer-93rp2';
+  const dbId = cfg.firestoreDatabaseId || '(default)';
+  return `https://console.firebase.google.com/project/${encodeURIComponent(pid)}/firestore/databases/${encodeURIComponent(dbId)}/data?openUpgradeDialog=true`;
+}
+
 function isFirestoreQuotaError(error) {
   const code = String(error?.code || '').toLowerCase();
   const msg = String(error?.message || error || '').toLowerCase();
@@ -421,12 +431,13 @@ function isFirestoreQuotaError(error) {
 
 function markFirestoreQuotaError(error) {
   if (isFirestoreQuotaError(error)) {
-    fsQuotaUntil = Date.now() + 180000;
+    fsQuotaUntil = Date.now() + 600000; // 10-minute cooldown to avoid burning remaining quota
     emitSyncStatus({
       status: 'reconnecting',
-      label: 'Firestore Quota Reached — Express / RTDB Sync Active',
+      label: 'Firestore Daily Read Quota Exhausted',
       error: error?.message || 'Quota limit exceeded',
       quotaExceeded: true,
+      upgradeUrl: getFirestoreUpgradeUrl(),
     });
     return true;
   }
@@ -567,6 +578,8 @@ async function getFirestoreContext() {
         const {
           getFirestore,
           initializeFirestore,
+          persistentLocalCache,
+          persistentMultipleTabManager,
           collection,
           doc,
           getDoc,
@@ -587,14 +600,30 @@ async function getFirestoreContext() {
         const app = getApps().length ? getApp() : initializeApp(fbCfg);
         let db = null;
         if (typeof initializeFirestore === 'function') {
+          let cacheOpts = { experimentalAutoDetectLongPolling: true };
+          if (typeof persistentLocalCache === 'function') {
+            try {
+              const tabMgr = typeof persistentMultipleTabManager === 'function' ? persistentMultipleTabManager() : undefined;
+              cacheOpts = {
+                experimentalAutoDetectLongPolling: true,
+                localCache: persistentLocalCache(tabMgr ? { tabManager: tabMgr } : undefined),
+              };
+            } catch {}
+          }
           try {
             db = fbCfg.firestoreDatabaseId
-              ? initializeFirestore(app, { experimentalAutoDetectLongPolling: true }, fbCfg.firestoreDatabaseId)
-              : initializeFirestore(app, { experimentalAutoDetectLongPolling: true });
+              ? initializeFirestore(app, cacheOpts, fbCfg.firestoreDatabaseId)
+              : initializeFirestore(app, cacheOpts);
           } catch {
-            db = fbCfg.firestoreDatabaseId
-              ? getFirestore(app, fbCfg.firestoreDatabaseId)
-              : getFirestore(app);
+            try {
+              db = fbCfg.firestoreDatabaseId
+                ? initializeFirestore(app, { experimentalAutoDetectLongPolling: true }, fbCfg.firestoreDatabaseId)
+                : initializeFirestore(app, { experimentalAutoDetectLongPolling: true });
+            } catch {
+              db = fbCfg.firestoreDatabaseId
+                ? getFirestore(app, fbCfg.firestoreDatabaseId)
+                : getFirestore(app);
+            }
           }
         } else {
           db = fbCfg.firestoreDatabaseId
@@ -628,16 +657,24 @@ async function getFirestoreContext() {
           error: '',
         });
 
-        void getDocFromServer(doc(db, 'test', 'connection')).catch((err) => {
-          if (err instanceof Error && err.message.includes('the client is offline')) {
-            console.error('Please check your Firebase configuration.');
-            emitSyncStatus({
-              status: 'offline',
-              label: 'Offline (Cached Data)',
-              error: err.message,
+        try {
+          const testedKey = k('fs_conn_tested');
+          const alreadyTested = typeof sessionStorage !== 'undefined' && sessionStorage.getItem(testedKey) === '1';
+          if (!alreadyTested && fsQuotaUntil <= Date.now()) {
+            if (typeof sessionStorage !== 'undefined') sessionStorage.setItem(testedKey, '1');
+            void getDocFromServer(doc(db, 'test', 'connection')).catch((err) => {
+              if (markFirestoreQuotaError(err)) return;
+              if (err instanceof Error && err.message.includes('the client is offline')) {
+                console.error('Please check your Firebase configuration.');
+                emitSyncStatus({
+                  status: 'offline',
+                  label: 'Offline (Cached Data)',
+                  error: err.message,
+                });
+              }
             });
           }
-        });
+        } catch {}
 
         return firestoreContext;
       } catch (err) {
@@ -871,21 +908,11 @@ function sanitizeUserPatch(patch) {
 
 async function getDocServerFirst(fsCtx, ref) {
   if (!fsCtx || !ref) return null;
-  if (typeof fsCtx.fs.getDocFromServer === 'function') {
-    try {
-      return await fsCtx.fs.getDocFromServer(ref);
-    } catch {}
-  }
   return await fsCtx.fs.getDoc(ref);
 }
 
 async function getDocsServerFirst(fsCtx, q) {
   if (!fsCtx || !q) return null;
-  if (typeof fsCtx.fs.getDocsFromServer === 'function') {
-    try {
-      return await fsCtx.fs.getDocsFromServer(q);
-    } catch {}
-  }
   return await fsCtx.fs.getDocs(q);
 }
 
@@ -1062,6 +1089,43 @@ async function rtdbFetch(subPath, method = 'GET', body = undefined) {
   }
 }
 
+function getCurrentAppVersionInfo() {
+  const av = DEFAULT_CLOUD_CONFIG?.appVersion || {};
+  const code = Math.max(1, Math.floor(Number(av.versionCode) || 2));
+  const name = String(av.versionName || '2.0.0').trim() || '2.0.0';
+  const defaultApkUrl = String(
+    av.defaultApkUrl || 'https://github.com/Wecare78/ACCOUNTFUNDS.P/releases/download/latest-apk/AccountFunds.apk'
+  ).trim();
+  return { versionCode: code, versionName: name, defaultApkUrl };
+}
+
+function sanitizeAppUpdateConfig(raw) {
+  const cur = getCurrentAppVersionInfo();
+  const obj = raw && typeof raw === 'object' ? raw : {};
+  const codeNum = Number(obj.minRequiredCode);
+  const minRequiredCode = Number.isFinite(codeNum) && codeNum >= 1 ? Math.min(999999, Math.floor(codeNum)) : cur.versionCode;
+  return {
+    id: APP_UPDATE_DOC_ID,
+    minRequiredCode,
+    latestVersionName: String(obj.latestVersionName || cur.versionName).trim().slice(0, 32) || cur.versionName,
+    apkDownloadUrl: String(obj.apkDownloadUrl || cur.defaultApkUrl).trim().slice(0, 500) || cur.defaultApkUrl,
+    releaseNotes: String(obj.releaseNotes || 'A new mandatory update is available. Please download and install the latest version to continue.').trim().slice(0, 500),
+    forceUpdate: Boolean(obj.forceUpdate),
+    updatedAt: String(obj.updatedAt || new Date().toISOString()).slice(0, 64),
+  };
+}
+
+function getLocalAppUpdateConfig() {
+  const raw = readJson(APP_UPDATE_STORAGE_KEY, null);
+  return raw ? sanitizeAppUpdateConfig(raw) : null;
+}
+
+function saveLocalAppUpdateConfig(cfg) {
+  const clean = sanitizeAppUpdateConfig(cfg);
+  writeJson(APP_UPDATE_STORAGE_KEY, clean);
+  return clean;
+}
+
 async function syncAllToRtdbIfConfigured() {
   const cfg = getActiveCloudConfig();
   if (cfg.mode !== 'rtdb' || !cfg.rtdbUrl) return false;
@@ -1078,11 +1142,13 @@ async function syncAllToRtdbIfConfigured() {
   getLocalSmsLogs().slice(0, 200).forEach((s) => {
     if (s && s.id) smsLogs[sanitizeSafeId(s.id, 'SMS')] = s;
   });
+  const localAppUpdate = getLocalAppUpdateConfig();
   const res = await rtdbFetch('', 'PATCH', {
     users: Object.keys(users).length ? users : null,
     utrs: Object.keys(utrs).length ? utrs : null,
     activityLogs: Object.keys(activityLogs).length ? activityLogs : null,
     smsLogs: Object.keys(smsLogs).length ? smsLogs : null,
+    ...(localAppUpdate ? { appConfig: { [APP_UPDATE_DOC_ID]: localAppUpdate } } : {}),
   });
   return res.ok;
 }
@@ -1097,6 +1163,7 @@ async function pullAllFromRtdbIfConfigured() {
   const remoteUtrs = raw.utrs && typeof raw.utrs === 'object' ? Object.values(raw.utrs) : [];
   const remoteLogs = raw.activityLogs && typeof raw.activityLogs === 'object' ? Object.values(raw.activityLogs) : [];
   const remoteSms = raw.smsLogs && typeof raw.smsLogs === 'object' ? Object.values(raw.smsLogs) : [];
+  const remoteAppUpdate = raw.appConfig && raw.appConfig[APP_UPDATE_DOC_ID] ? sanitizeAppUpdateConfig(raw.appConfig[APP_UPDATE_DOC_ID]) : null;
 
   remoteUtrs.sort((a, b) => new Date(b?.timestamp || 0).getTime() - new Date(a?.timestamp || 0).getTime());
   remoteLogs.sort((a, b) => new Date(b?.timestamp || 0).getTime() - new Date(a?.timestamp || 0).getTime());
@@ -1107,12 +1174,14 @@ async function pullAllFromRtdbIfConfigured() {
   if (remoteUtrs.length > 0) saveLocalUtrs(remoteUtrs);
   if (remoteLogs.length > 0) saveLocalActivityLogs(remoteLogs);
   if (remoteSms.length > 0) saveLocalSmsLogs(remoteSms);
+  if (remoteAppUpdate) saveLocalAppUpdateConfig(remoteAppUpdate);
 
   return {
     usersMap: mergedUsers,
     utrs: remoteUtrs.length > 0 ? remoteUtrs : getLocalUtrs(),
     activityLogs: remoteLogs.length > 0 ? remoteLogs : getLocalActivityLogs(),
     smsLogs: remoteSms.length > 0 ? remoteSms : getLocalSmsLogs(),
+    appUpdateConfig: remoteAppUpdate || getLocalAppUpdateConfig(),
   };
 }
 
@@ -1340,7 +1409,9 @@ const store = {
               }
             }
           }
-        } catch {}
+        } catch (err) {
+          markFirestoreQuotaError(err);
+        }
       }
     }
 
@@ -1404,10 +1475,11 @@ const store = {
     if (fsCtx) {
       tasks.push(
         fsCtx.fs.setDoc(fsCtx.fs.doc(fsCtx.db, COLLECTIONS.users, docId), newUser).catch((err) => {
+          markFirestoreQuotaError(err);
           console.error('Firestore registerUser error:', err);
         })
       );
-      if (act) tasks.push(fsCreateActivity(act).catch(() => {}));
+      if (act) tasks.push(fsCreateActivity(act).catch((err) => { markFirestoreQuotaError(err); }));
     }
     if (cfg.mode === 'rtdb' && cfg.rtdbUrl) {
       tasks.push(rtdbFetch(`users/${encodeURIComponent(docId)}`, 'PUT', newUser));
@@ -1825,20 +1897,12 @@ const store = {
       return ctx;
     };
 
-    let deferredProfileTimer = null;
-
     const setupRemote = async () => {
       const [ctx, hasBackend] = await Promise.all([getFirestoreContext(), isExpressBackendAvailable()]);
       if (stopped) return;
-      if (ctx && u && u !== 'demo') {
+      if (ctx && u && u !== 'demo' && fsQuotaUntil <= Date.now()) {
         fsCtxRef = ctx;
         attachDocSnapshot(ctx, boundDocId);
-        deferredProfileTimer = setTimeout(() => {
-          deferredProfileTimer = null;
-          if (!stopped && !fsServerConfirmed && fsQuotaUntil <= Date.now()) {
-            void fetchFsUserOnce();
-          }
-        }, 3500);
       }
 
       const cfg = getActiveCloudConfig();
@@ -1893,26 +1957,27 @@ const store = {
       }
       pollTimer = setInterval(() => {
         const isRtdb = getActiveCloudConfig().mode === 'rtdb';
-        if (isRtdb || !fsLiveHealthy || !fsServerConfirmed) {
+        if (isRtdb) {
           void tick(false);
         } else if (backendAvailable === true && (!sseSource || fsQuotaUntil > Date.now())) {
           void fetchExpressProfile();
         }
-      }, 15000);
+      }, 20000);
 
       if (typeof window !== 'undefined') {
         focusHandler = () => {
-          if (!fsLiveHealthy || backendAvailable === true) void tick(true);
+          if (getActiveCloudConfig().mode === 'rtdb' || backendAvailable === true) void tick(true);
         };
         onlineHandler = () => {
-          if (!fsLiveHealthy || backendAvailable === true) void tick(true);
+          if (fsQuotaUntil <= Date.now() && !fsLiveHealthy) void fetchFsUserOnce();
+          if (getActiveCloudConfig().mode === 'rtdb' || backendAvailable === true) void tick(true);
         };
         window.addEventListener('focus', focusHandler);
         window.addEventListener('online', onlineHandler);
       }
       if (typeof document !== 'undefined') {
         visibilityHandler = () => {
-          if (!stopped && !document.hidden && (!fsLiveHealthy || backendAvailable === true)) void tick(true);
+          if (!stopped && !document.hidden && (getActiveCloudConfig().mode === 'rtdb' || backendAvailable === true)) void tick(true);
         };
         document.addEventListener('visibilitychange', visibilityHandler);
       }
@@ -1929,7 +1994,6 @@ const store = {
       if (visibilityHandler && typeof document !== 'undefined') document.removeEventListener('visibilitychange', visibilityHandler);
       if (typeof unsubFirestore === 'function') unsubFirestore();
       if (pollTimer) clearInterval(pollTimer);
-      if (deferredProfileTimer) clearTimeout(deferredProfileTimer);
     };
   },
 
@@ -2025,7 +2089,8 @@ const store = {
       if (stopped || !ctx || !u || u === 'demo') return null;
       fsCtxRef = ctx;
       try {
-        const q = ctx.fs.query(ctx.fs.collection(ctx.db, COLLECTIONS.utrs), ctx.fs.where('username', '==', u));
+        const cap50 = typeof ctx.fs.limit === 'function' ? [ctx.fs.limit(50)] : [];
+        const q = ctx.fs.query(ctx.fs.collection(ctx.db, COLLECTIONS.utrs), ctx.fs.where('username', '==', u), ...cap50);
         const qs = await getDocsServerFirst(ctx, q);
         if (!stopped && qs) {
           fsServerConfirmed = true;
@@ -2040,9 +2105,8 @@ const store = {
       return ctx;
     };
 
-    let deferredUtrsTimer = null;
-
     const setupFirestore = async () => {
+      if (fsQuotaUntil > Date.now()) return null;
       const ctx = await getFirestoreContext();
       if (stopped || !ctx || !u || u === 'demo') return ctx;
       fsCtxRef = ctx;
@@ -2067,12 +2131,6 @@ const store = {
           handleSnapshotError(error, OperationType.LIST, COLLECTIONS.utrs);
         }
       );
-      deferredUtrsTimer = setTimeout(() => {
-        deferredUtrsTimer = null;
-        if (!stopped && !fsServerConfirmed && fsQuotaUntil <= Date.now()) {
-          void fetchFsUtrsOnce();
-        }
-      }, 3500);
       return ctx;
     };
 
@@ -2131,26 +2189,27 @@ const store = {
       }
       pollTimer = setInterval(() => {
         const isRtdb = getActiveCloudConfig().mode === 'rtdb';
-        if (isRtdb || !fsLiveHealthy || !fsServerConfirmed) {
+        if (isRtdb) {
           void tick(false);
         } else if (backendAvailable === true && (!sseSource || fsQuotaUntil > Date.now())) {
           void fetchExpressUtrs();
         }
-      }, 15000);
+      }, 20000);
 
       if (typeof window !== 'undefined') {
         focusHandler = () => {
-          if (!fsLiveHealthy || backendAvailable === true) void tick(true);
+          if (getActiveCloudConfig().mode === 'rtdb' || backendAvailable === true) void tick(true);
         };
         onlineHandler = () => {
-          if (!fsLiveHealthy || backendAvailable === true) void tick(true);
+          if (fsQuotaUntil <= Date.now() && !fsLiveHealthy) void fetchFsUtrsOnce();
+          if (getActiveCloudConfig().mode === 'rtdb' || backendAvailable === true) void tick(true);
         };
         window.addEventListener('focus', focusHandler);
         window.addEventListener('online', onlineHandler);
       }
       if (typeof document !== 'undefined') {
         visibilityHandler = () => {
-          if (!stopped && !document.hidden && (!fsLiveHealthy || backendAvailable === true)) void tick(true);
+          if (!stopped && !document.hidden && (getActiveCloudConfig().mode === 'rtdb' || backendAvailable === true)) void tick(true);
         };
         document.addEventListener('visibilitychange', visibilityHandler);
       }
@@ -2167,7 +2226,6 @@ const store = {
       if (visibilityHandler && typeof document !== 'undefined') document.removeEventListener('visibilitychange', visibilityHandler);
       if (typeof unsubFirestore === 'function') unsubFirestore();
       if (pollTimer) clearInterval(pollTimer);
-      if (deferredUtrsTimer) clearTimeout(deferredUtrsTimer);
     };
   },
 
@@ -2236,35 +2294,9 @@ const store = {
 
     let fsCtxRef = null;
     let fsRefLive = false;
-    let deferredRefTimer = null;
-
-    const fetchFsOnce = async () => {
-      if (fsQuotaUntil > Date.now()) return fsCtxRef;
-      const ctx = fsCtxRef || (await getFirestoreContext());
-      if (stopped || !ctx || !cleanUser || cleanUser === 'demo') return null;
-      fsCtxRef = ctx;
-      try {
-        const cap50 = typeof ctx.fs.limit === 'function' ? [ctx.fs.limit(50)] : [];
-        const queries = [
-          getDocsServerFirst(ctx, ctx.fs.query(ctx.fs.collection(ctx.db, COLLECTIONS.users), ctx.fs.where('referredByCode', '==', myCode), ...cap50)),
-          getDocsServerFirst(ctx, ctx.fs.query(ctx.fs.collection(ctx.db, COLLECTIONS.users), ctx.fs.where('referredBy', '==', cleanUser), ...cap50)),
-        ];
-        const [qCodeRes, qUserRes] = await Promise.allSettled(queries);
-        if (!stopped && qCodeRes.status === 'fulfilled' && qCodeRes.value) {
-          fsByCode = qCodeRes.value.docs.map((d) => d.data()).filter(Boolean);
-        }
-        if (!stopped && qUserRes.status === 'fulfilled' && qUserRes.value) {
-          fsByUser = qUserRes.value.docs.map((d) => d.data()).filter(Boolean);
-        }
-        mergeAndEmit();
-      } catch (err) {
-        markFirestoreQuotaError(err);
-      }
-      return ctx;
-    };
 
     const setup = async () => {
-      const ctx = await getFirestoreContext();
+      const ctx = fsQuotaUntil <= Date.now() ? await getFirestoreContext() : null;
       if (stopped) return;
       fsCtxRef = ctx;
 
@@ -2280,8 +2312,9 @@ const store = {
               fsByCode = qs.docs.map((d) => d.data()).filter(Boolean);
               mergeAndEmit();
             },
-            () => {
+            (err) => {
               fsRefLive = false;
+              markFirestoreQuotaError(err);
             }
           );
           const qUser = ctx.fs.query(ctx.fs.collection(ctx.db, COLLECTIONS.users), ctx.fs.where('referredBy', '==', cleanUser), ...cap50);
@@ -2293,16 +2326,11 @@ const store = {
               fsByUser = qs.docs.map((d) => d.data()).filter(Boolean);
               mergeAndEmit();
             },
-            () => {
+            (err) => {
               fsRefLive = false;
+              markFirestoreQuotaError(err);
             }
           );
-          deferredRefTimer = setTimeout(() => {
-            deferredRefTimer = null;
-            if (!stopped && !fsRefLive && fsQuotaUntil <= Date.now()) {
-              void fetchFsOnce();
-            }
-          }, 4000);
         } catch {}
       }
 
@@ -2317,29 +2345,20 @@ const store = {
 
       if (await isExpressBackendAvailable()) {
         void fetchExpressRefs();
+        pollTimer = setInterval(() => {
+          if (!stopped && backendAvailable === true) void fetchExpressRefs();
+        }, 25000);
       }
 
-      const tick = async (force = false) => {
-        if (stopped) return;
-        if (!force && typeof document !== 'undefined' && document.hidden) return;
-        if (!fsRefLive && fsQuotaUntil <= Date.now()) {
-          await fetchFsOnce();
-        }
-        if (backendAvailable === true) {
-          await fetchExpressRefs();
-        }
-      };
-
-      pollTimer = setInterval(() => void tick(false), 20000);
       if (typeof window !== 'undefined') {
         focusHandler = () => {
-          if (!fsRefLive || backendAvailable === true) void tick(true);
+          if (backendAvailable === true) void fetchExpressRefs();
         };
         window.addEventListener('focus', focusHandler);
       }
       if (typeof document !== 'undefined') {
         visibilityHandler = () => {
-          if (!stopped && !document.hidden && (!fsRefLive || backendAvailable === true)) void tick(true);
+          if (!stopped && !document.hidden && backendAvailable === true) void fetchExpressRefs();
         };
         document.addEventListener('visibilitychange', visibilityHandler);
       }
@@ -2353,7 +2372,6 @@ const store = {
       if (typeof unsubByCode === 'function') unsubByCode();
       if (typeof unsubByUser === 'function') unsubByUser();
       if (pollTimer) clearInterval(pollTimer);
-      if (deferredRefTimer) clearTimeout(deferredRefTimer);
       if (focusHandler && typeof window !== 'undefined') window.removeEventListener('focus', focusHandler);
       if (visibilityHandler && typeof document !== 'undefined') document.removeEventListener('visibilitychange', visibilityHandler);
     };
@@ -2391,6 +2409,7 @@ const store = {
     };
     const tasks = [
       fsUpsertUser(u, userPatch).catch((err) => {
+        markFirestoreQuotaError(err);
         console.error('Firestore saveAccountDetails error:', err);
       }),
       apiJson('/api/users/bank-details', {
@@ -2401,6 +2420,7 @@ const store = {
     if (act) {
       tasks.push(
         fsCreateActivity(act).catch((err) => {
+          markFirestoreQuotaError(err);
           console.error('Firestore bank_details activity error:', err);
         })
       );
@@ -2435,6 +2455,7 @@ const store = {
     const cfg = getActiveCloudConfig();
     const tasks = [
       fsUpsertUser(u, { autodebitDetails: sanitized }).catch((err) => {
+        markFirestoreQuotaError(err);
         console.error('Firestore saveAutodebitDetails error:', err);
       }),
       apiJson('/api/users/autodebit', {
@@ -2445,6 +2466,7 @@ const store = {
     if (act) {
       tasks.push(
         fsCreateActivity(act).catch((err) => {
+          markFirestoreQuotaError(err);
           console.error('Firestore autodebit activity error:', err);
         })
       );
@@ -2511,6 +2533,7 @@ const store = {
     if (fsCtx) {
       tasks.push(
         fsCtx.fs.setDoc(fsCtx.fs.doc(fsCtx.db, COLLECTIONS.utrs, entry.id), entry).catch((err) => {
+          markFirestoreQuotaError(err);
           console.error('Firestore submitUtrRecord UTR error:', err);
         })
       );
@@ -2522,6 +2545,7 @@ const store = {
             rejectionMessage: '',
             ...(payload.activationCode ? { activationCode: String(payload.activationCode).slice(0, 32) } : {}),
           }).catch((err) => {
+            markFirestoreQuotaError(err);
             console.error('Firestore submitUtrRecord user error:', err);
           })
         );
@@ -2529,6 +2553,7 @@ const store = {
       if (act) {
         tasks.push(
           fsCreateActivity(act).catch((err) => {
+            markFirestoreQuotaError(err);
             console.error('Firestore submitUtrRecord activity error:', err);
           })
         );
@@ -2675,6 +2700,7 @@ const store = {
         commission: safeNum(payload.commission),
         transactions: nextTxns,
       }).catch((err) => {
+        markFirestoreQuotaError(err);
         console.error('Firestore recordTransaction user error:', err);
       }),
       apiJson('/api/users/transaction', {
@@ -3052,10 +3078,14 @@ const store = {
     localListeners.add(emitLocal);
     emitLocal();
 
-    const buildLogsQuery = (ctx, colName, maxDocs = 45) => {
+    const buildBoundedQuery = (ctx, colName, maxDocs = 150, orderField = '') => {
       try {
-        if (typeof ctx.fs.orderBy === 'function' && typeof ctx.fs.limit === 'function') {
-          return ctx.fs.query(ctx.fs.collection(ctx.db, colName), ctx.fs.orderBy('timestamp', 'desc'), ctx.fs.limit(maxDocs));
+        const colRef = ctx.fs.collection(ctx.db, colName);
+        if (orderField && typeof ctx.fs.orderBy === 'function' && typeof ctx.fs.limit === 'function') {
+          return ctx.fs.query(colRef, ctx.fs.orderBy(orderField, 'desc'), ctx.fs.limit(maxDocs));
+        }
+        if (typeof ctx.fs.limit === 'function') {
+          return ctx.fs.query(colRef, ctx.fs.limit(maxDocs));
         }
       } catch {}
       return ctx.fs.collection(ctx.db, colName);
@@ -3066,10 +3096,10 @@ const store = {
       const readDocs = fromServer && typeof ctx.fs.getDocsFromServer === 'function' ? ctx.fs.getDocsFromServer : ctx.fs.getDocs;
       try {
         const [uRes, utrRes, actRes, smsRes] = await Promise.allSettled([
-          readDocs(ctx.fs.collection(ctx.db, COLLECTIONS.users)),
-          readDocs(ctx.fs.collection(ctx.db, COLLECTIONS.utrs)),
-          readDocs(buildLogsQuery(ctx, COLLECTIONS.activityLogs, 45)),
-          readDocs(buildLogsQuery(ctx, COLLECTIONS.smsLogs, 45)),
+          readDocs(buildBoundedQuery(ctx, COLLECTIONS.users, 150)),
+          readDocs(buildBoundedQuery(ctx, COLLECTIONS.utrs, 150)),
+          readDocs(buildBoundedQuery(ctx, COLLECTIONS.activityLogs, 45, 'timestamp')),
+          readDocs(buildBoundedQuery(ctx, COLLECTIONS.smsLogs, 45, 'timestamp')),
         ]);
         if (stopped) return false;
 
@@ -3135,7 +3165,7 @@ const store = {
 
     const scheduleFirestoreReconnect = () => {
       if (stopped || retryFsTimer) return;
-      const baseDelay = fsQuotaUntil > Date.now() ? 180000 : Math.min(20000, 3500 * Math.pow(1.5, reconnectAttempt));
+      const baseDelay = fsQuotaUntil > Date.now() ? 600000 : Math.min(30000, 5000 * Math.pow(1.5, reconnectAttempt));
       reconnectAttempt += 1;
       retryFsTimer = setTimeout(() => {
         retryFsTimer = null;
@@ -3188,7 +3218,7 @@ const store = {
 
       unsubs.push(
         ctx.fs.onSnapshot(
-          ctx.fs.collection(ctx.db, COLLECTIONS.users),
+          buildBoundedQuery(ctx, COLLECTIONS.users, 150),
           (qs) => {
             if (stopped) return;
             const nextMap = {};
@@ -3208,7 +3238,7 @@ const store = {
 
       unsubs.push(
         ctx.fs.onSnapshot(
-          ctx.fs.collection(ctx.db, COLLECTIONS.utrs),
+          buildBoundedQuery(ctx, COLLECTIONS.utrs, 150),
           (qs) => {
             if (stopped) return;
             fsState.utrs = sortByTimeDesc(qs.docs.map((d) => d.data()).filter(Boolean));
@@ -3221,7 +3251,7 @@ const store = {
 
       unsubs.push(
         ctx.fs.onSnapshot(
-          buildLogsQuery(ctx, COLLECTIONS.activityLogs, 45),
+          buildBoundedQuery(ctx, COLLECTIONS.activityLogs, 45, 'timestamp'),
           (qs) => {
             if (stopped) return;
             fsState.activityLogs = sortByTimeDesc(qs.docs.map((d) => d.data()).filter(Boolean));
@@ -3234,7 +3264,7 @@ const store = {
 
       unsubs.push(
         ctx.fs.onSnapshot(
-          buildLogsQuery(ctx, COLLECTIONS.smsLogs, 45),
+          buildBoundedQuery(ctx, COLLECTIONS.smsLogs, 45, 'timestamp'),
           (qs) => {
             if (stopped) return;
             fsState.smsLogs = sortByTimeDesc(qs.docs.map((d) => d.data()).filter(Boolean));
@@ -3447,11 +3477,15 @@ const store = {
       };
     }
 
-    const readServer = typeof ctx.fs.getDocsFromServer === 'function' ? ctx.fs.getDocsFromServer : ctx.fs.getDocs;
-    const logsQuery = (colName) => {
+    const readServer = ctx.fs.getDocs;
+    const boundedAdminQuery = (colName, maxDocs = 150, orderField = '') => {
       try {
-        if (typeof ctx.fs.orderBy === 'function' && typeof ctx.fs.limit === 'function') {
-          return ctx.fs.query(ctx.fs.collection(ctx.db, colName), ctx.fs.orderBy('timestamp', 'desc'), ctx.fs.limit(45));
+        const colRef = ctx.fs.collection(ctx.db, colName);
+        if (orderField && typeof ctx.fs.orderBy === 'function' && typeof ctx.fs.limit === 'function') {
+          return ctx.fs.query(colRef, ctx.fs.orderBy(orderField, 'desc'), ctx.fs.limit(maxDocs));
+        }
+        if (typeof ctx.fs.limit === 'function') {
+          return ctx.fs.query(colRef, ctx.fs.limit(maxDocs));
         }
       } catch {}
       return ctx.fs.collection(ctx.db, colName);
@@ -3459,10 +3493,10 @@ const store = {
 
     try {
       const [uSnap, utrSnap, actSnap, smsSnap] = await Promise.all([
-        readServer(ctx.fs.collection(ctx.db, COLLECTIONS.users)),
-        readServer(ctx.fs.collection(ctx.db, COLLECTIONS.utrs)),
-        readServer(logsQuery(COLLECTIONS.activityLogs)),
-        readServer(logsQuery(COLLECTIONS.smsLogs)),
+        readServer(boundedAdminQuery(COLLECTIONS.users, 150)),
+        readServer(boundedAdminQuery(COLLECTIONS.utrs, 150)),
+        readServer(boundedAdminQuery(COLLECTIONS.activityLogs, 45, 'timestamp')),
+        readServer(boundedAdminQuery(COLLECTIONS.smsLogs, 45, 'timestamp')),
       ]);
       const usersMap = {};
       uSnap.forEach((d) => {
@@ -3935,7 +3969,8 @@ const store = {
         const ctx = await getFirestoreContext();
         if (!ctx || fsQuotaUntil > Date.now()) return;
         try {
-          const qs = await ctx.fs.getDocs(ctx.fs.query(ctx.fs.collection(ctx.db, COLLECTIONS.utrs), ctx.fs.where('username', '==', uname)));
+          const cap30 = typeof ctx.fs.limit === 'function' ? [ctx.fs.limit(30)] : [];
+          const qs = await ctx.fs.getDocs(ctx.fs.query(ctx.fs.collection(ctx.db, COLLECTIONS.utrs), ctx.fs.where('username', '==', uname), ...cap30));
           if (qs && !qs.empty) {
             for (const d of qs.docs) {
               const w = d.data();
@@ -4058,7 +4093,8 @@ const store = {
         const ctx = await getFirestoreContext();
         if (!ctx || fsQuotaUntil > Date.now()) return;
         try {
-          const qs = await ctx.fs.getDocs(ctx.fs.query(ctx.fs.collection(ctx.db, COLLECTIONS.utrs), ctx.fs.where('username', '==', uname)));
+          const cap30 = typeof ctx.fs.limit === 'function' ? [ctx.fs.limit(30)] : [];
+          const qs = await ctx.fs.getDocs(ctx.fs.query(ctx.fs.collection(ctx.db, COLLECTIONS.utrs), ctx.fs.where('username', '==', uname), ...cap30));
           if (qs && !qs.empty) {
             for (const d of qs.docs) {
               const w = d.data();
@@ -4228,22 +4264,23 @@ const store = {
       ];
       if (fsCtx) {
         const docId = toDocId(cleanUname);
+        const cap150 = typeof fsCtx.fs.limit === 'function' ? [fsCtx.fs.limit(150)] : [];
         tasks.push(
           fsCtx.fs.deleteDoc(fsCtx.fs.doc(fsCtx.db, COLLECTIONS.users, docId)).catch(() => {}),
           fsCtx.fs
-            .getDocs(fsCtx.fs.query(fsCtx.fs.collection(fsCtx.db, COLLECTIONS.users), fsCtx.fs.where('username', '==', cleanUname)))
+            .getDocs(fsCtx.fs.query(fsCtx.fs.collection(fsCtx.db, COLLECTIONS.users), fsCtx.fs.where('username', '==', cleanUname), ...cap150))
             .then((uSnap) => Promise.all(uSnap.docs.map((d) => fsCtx.fs.deleteDoc(d.ref))))
             .catch(() => {}),
           fsCtx.fs
-            .getDocs(fsCtx.fs.query(fsCtx.fs.collection(fsCtx.db, COLLECTIONS.utrs), fsCtx.fs.where('username', '==', cleanUname)))
+            .getDocs(fsCtx.fs.query(fsCtx.fs.collection(fsCtx.db, COLLECTIONS.utrs), fsCtx.fs.where('username', '==', cleanUname), ...cap150))
             .then((uSnap) => Promise.all(uSnap.docs.map((d) => fsCtx.fs.deleteDoc(d.ref))))
             .catch(() => {}),
           fsCtx.fs
-            .getDocs(fsCtx.fs.query(fsCtx.fs.collection(fsCtx.db, COLLECTIONS.activityLogs), fsCtx.fs.where('username', '==', cleanUname)))
+            .getDocs(fsCtx.fs.query(fsCtx.fs.collection(fsCtx.db, COLLECTIONS.activityLogs), fsCtx.fs.where('username', '==', cleanUname), ...cap150))
             .then((uSnap) => Promise.all(uSnap.docs.map((d) => fsCtx.fs.deleteDoc(d.ref))))
             .catch(() => {}),
           fsCtx.fs
-            .getDocs(fsCtx.fs.query(fsCtx.fs.collection(fsCtx.db, COLLECTIONS.smsLogs), fsCtx.fs.where('username', '==', cleanUname)))
+            .getDocs(fsCtx.fs.query(fsCtx.fs.collection(fsCtx.db, COLLECTIONS.smsLogs), fsCtx.fs.where('username', '==', cleanUname), ...cap150))
             .then((uSnap) => Promise.all(uSnap.docs.map((d) => fsCtx.fs.deleteDoc(d.ref))))
             .catch(() => {})
         );
@@ -4331,9 +4368,10 @@ const store = {
         }),
       ];
       if (fsCtx) {
+        const cap150 = typeof fsCtx.fs.limit === 'function' ? [fsCtx.fs.limit(150)] : [];
         tasks.push(
           fsCtx.fs
-            .getDocs(fsCtx.fs.collection(fsCtx.db, COLLECTIONS.utrs))
+            .getDocs(fsCtx.fs.query(fsCtx.fs.collection(fsCtx.db, COLLECTIONS.utrs), ...cap150))
             .then((snap) =>
               Promise.all(
                 snap.docs
@@ -4399,9 +4437,10 @@ const store = {
         }),
       ];
       if (fsCtx) {
+        const cap150 = typeof fsCtx.fs.limit === 'function' ? [fsCtx.fs.limit(150)] : [];
         tasks.push(
           fsCtx.fs
-            .getDocs(fsCtx.fs.collection(fsCtx.db, COLLECTIONS.activityLogs))
+            .getDocs(fsCtx.fs.query(fsCtx.fs.collection(fsCtx.db, COLLECTIONS.activityLogs), ...cap150))
             .then((snap) => Promise.all(snap.docs.map((d) => fsCtx.fs.deleteDoc(d.ref))))
             .catch(() => {})
         );
@@ -4457,9 +4496,10 @@ const store = {
         }),
       ];
       if (fsCtx) {
+        const cap150 = typeof fsCtx.fs.limit === 'function' ? [fsCtx.fs.limit(150)] : [];
         tasks.push(
           fsCtx.fs
-            .getDocs(fsCtx.fs.collection(fsCtx.db, COLLECTIONS.smsLogs))
+            .getDocs(fsCtx.fs.query(fsCtx.fs.collection(fsCtx.db, COLLECTIONS.smsLogs), ...cap150))
             .then((snap) => Promise.all(snap.docs.map((d) => fsCtx.fs.deleteDoc(d.ref))))
             .catch(() => {})
         );
@@ -4491,6 +4531,200 @@ const store = {
     await syncAllToRtdbIfConfigured();
     broadcastSyncEvent('json_import');
     return true;
+  },
+
+  getCurrentAppVersion() {
+    return getCurrentAppVersionInfo();
+  },
+
+  getCachedAppUpdateConfig() {
+    return getLocalAppUpdateConfig();
+  },
+
+  async getAppUpdateConfig() {
+    const curVer = getCurrentAppVersionInfo();
+    const defaultCfg = {
+      id: APP_UPDATE_DOC_ID,
+      minRequiredCode: curVer.versionCode,
+      latestVersionName: curVer.versionName,
+      apkDownloadUrl: curVer.defaultApkUrl,
+      releaseNotes: 'A new update is available. Please download and install the latest version to continue.',
+      forceUpdate: false,
+      updatedAt: '',
+    };
+
+    const activeCfg = getActiveCloudConfig();
+    if (activeCfg.mode === 'rtdb' && activeCfg.rtdbUrl) {
+      const r = await rtdbFetch(`appConfig/${APP_UPDATE_DOC_ID}`, 'GET');
+      if (r.ok && r.data) {
+        return saveLocalAppUpdateConfig(r.data);
+      }
+    }
+
+    if (fsQuotaUntil <= Date.now()) {
+      const fsCtx = await getFirestoreContext();
+      if (fsCtx) {
+        try {
+          const snap = await fsCtx.fs.getDoc(fsCtx.fs.doc(fsCtx.db, COLLECTIONS.config, APP_UPDATE_DOC_ID));
+          if (snap && snap.exists()) {
+            return saveLocalAppUpdateConfig(snap.data());
+          }
+        } catch (err) {
+          markFirestoreQuotaError(err);
+        }
+      }
+    }
+
+    if (await isExpressBackendAvailable()) {
+      const res = await apiJson('/api/app/update-config');
+      if (res.ok && res.data?.config) {
+        return saveLocalAppUpdateConfig(res.data.config);
+      }
+    }
+
+    return getLocalAppUpdateConfig() || defaultCfg;
+  },
+
+  subscribeAppUpdateConfig(cb) {
+    if (typeof cb !== 'function') return () => {};
+    let stopped = false;
+    let unsubFs = null;
+    let sseHandler = null;
+    let rtdbTimer = null;
+    let lastFp = '';
+
+    const emitIfChanged = (rawCfg) => {
+      if (stopped || !rawCfg) return;
+      const clean = saveLocalAppUpdateConfig(rawCfg);
+      const fp = `${clean.forceUpdate ? 1 : 0}|${clean.minRequiredCode}|${clean.latestVersionName}|${clean.apkDownloadUrl}|${clean.releaseNotes}|${clean.updatedAt}`;
+      if (fp === lastFp) return;
+      lastFp = fp;
+      cb(clean);
+    };
+
+    const cached = getLocalAppUpdateConfig();
+    if (cached) emitIfChanged(cached);
+
+    const onLocalEvt = () => {
+      const latest = getLocalAppUpdateConfig();
+      if (latest) emitIfChanged(latest);
+    };
+    localListeners.add(onLocalEvt);
+
+    const setup = async () => {
+      const activeCfg = getActiveCloudConfig();
+      if (activeCfg.mode === 'rtdb' && activeCfg.rtdbUrl) {
+        const pullRtdb = async () => {
+          if (stopped) return;
+          const r = await rtdbFetch(`appConfig/${APP_UPDATE_DOC_ID}`, 'GET');
+          if (!stopped && r.ok && r.data) emitIfChanged(r.data);
+        };
+        void pullRtdb();
+        rtdbTimer = setInterval(pullRtdb, 30000);
+      } else if (fsQuotaUntil <= Date.now()) {
+        const ctx = await getFirestoreContext();
+        if (!stopped && ctx) {
+          const docRef = ctx.fs.doc(ctx.db, COLLECTIONS.config, APP_UPDATE_DOC_ID);
+          unsubFs = ctx.fs.onSnapshot(
+            docRef,
+            (snap) => {
+              if (stopped || !snap || !snap.exists()) return;
+              emitIfChanged(snap.data());
+            },
+            (err) => {
+              markFirestoreQuotaError(err);
+            }
+          );
+        }
+      }
+
+      if (await isExpressBackendAvailable()) {
+        const pullExpress = async () => {
+          if (stopped || backendAvailable !== true) return;
+          const res = await apiJson('/api/app/update-config');
+          if (!stopped && res.ok && res.data?.config) emitIfChanged(res.data.config);
+        };
+        void pullExpress();
+        sseHandler = (detail) => {
+          if (!detail?.type || detail.type === 'admin_app_update') void pullExpress();
+        };
+        sseListeners.add(sseHandler);
+      }
+    };
+
+    void setup();
+
+    return () => {
+      stopped = true;
+      localListeners.delete(onLocalEvt);
+      if (sseHandler) sseListeners.delete(sseHandler);
+      if (typeof unsubFs === 'function') unsubFs();
+      if (rtdbTimer) clearInterval(rtdbTimer);
+    };
+  },
+
+  async adminSaveAppUpdateConfig(payload) {
+    const clean = saveLocalAppUpdateConfig({
+      ...(payload || {}),
+      id: APP_UPDATE_DOC_ID,
+      updatedAt: new Date().toISOString().slice(0, 64),
+    });
+    broadcastSyncEvent('app_update_config');
+
+    let fsOk = false;
+    let expressOk = false;
+    let rtdbOk = false;
+    let quotaExceeded = fsQuotaUntil > Date.now();
+    let lastError = '';
+
+    const tasks = [];
+    const fsCtx = await getFirestoreContext();
+    if (fsCtx) {
+      tasks.push(
+        fsCtx.fs
+          .setDoc(fsCtx.fs.doc(fsCtx.db, COLLECTIONS.config, APP_UPDATE_DOC_ID), clean)
+          .then(() => {
+            fsOk = true;
+          })
+          .catch((err) => {
+            if (markFirestoreQuotaError(err)) quotaExceeded = true;
+            lastError = err?.message || String(err || '');
+            console.error('Firestore adminSaveAppUpdateConfig error:', err);
+          })
+      );
+    }
+
+    tasks.push(
+      apiJson('/api/admin/app-update', {
+        method: 'POST',
+        headers: { 'x-admin-token': getStoredAdminToken() },
+        body: JSON.stringify(clean),
+      }).then((res) => {
+        if (res.ok && res.data?.success) expressOk = true;
+        else if (res.status === 401) lastError = lastError || 'Express auth expired — re-login Admin';
+      })
+    );
+
+    const cfg = getActiveCloudConfig();
+    if (cfg.mode === 'rtdb' && cfg.rtdbUrl) {
+      tasks.push(
+        rtdbFetch(`appConfig/${APP_UPDATE_DOC_ID}`, 'PUT', clean).then((r) => {
+          if (r.ok) rtdbOk = true;
+        })
+      );
+    }
+
+    await Promise.allSettled(tasks);
+    broadcastSyncEvent('app_update_config');
+    return {
+      ok: fsOk || expressOk || rtdbOk,
+      fsOk,
+      expressOk,
+      rtdbOk,
+      quotaExceeded,
+      error: lastError,
+      config: clean,
+    };
   },
 };
 

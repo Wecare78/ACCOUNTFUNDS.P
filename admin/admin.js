@@ -1409,6 +1409,9 @@ function initAdminPortal() {
     }
 
     const adminSyncModeLabel = document.getElementById('adminSyncModeLabel');
+    const adminQuotaAlertBanner = document.getElementById('adminQuotaAlertBanner');
+    const adminQuotaAlertMessage = document.getElementById('adminQuotaAlertMessage');
+    const quotaBannerSwitchSyncBtn = document.getElementById('quotaBannerSwitchSyncBtn');
     const adminCloudSyncBtn = document.getElementById('adminCloudSyncBtn');
     const adminCloudSyncModal = document.getElementById('adminCloudSyncModal');
     const closeCloudSyncModalBtn = document.getElementById('closeCloudSyncModalBtn');
@@ -1418,13 +1421,24 @@ function initAdminPortal() {
     const saveCloudSyncBtn = document.getElementById('saveCloudSyncBtn');
     const resetCloudSyncBtn = document.getElementById('resetCloudSyncBtn');
 
+    function updateQuotaAlertBanner(st) {
+        if (!adminQuotaAlertBanner) return;
+        const isQuota = Boolean(st && st.quotaExceeded);
+        adminQuotaAlertBanner.style.display = isQuota ? 'flex' : 'none';
+        if (isQuota && adminQuotaAlertMessage) {
+            adminQuotaAlertMessage.textContent =
+                'Firestore free-tier daily read units (50k/day) are exhausted (HTTP 429). Upgrade Firebase plan or connect an RTDB URL in Cloud Sync so customer registrations, bank details & UTRs sync live across devices.';
+        }
+    }
+
     async function refreshSyncModeBadge() {
         const fb = await getFirebaseStore();
         if (!fb || typeof fb.getSyncModeInfo !== 'function') return;
         const info = await fb.getSyncModeInfo();
         const liveStatus = typeof fb.getSyncStatus === 'function' ? fb.getSyncStatus() : null;
+        updateQuotaAlertBanner(liveStatus);
         const badgeLabel = liveStatus?.quotaExceeded
-            ? '⚠ Firestore Quota Reached (Express/RTDB Active)'
+            ? '⚠ Firestore Quota Reached (Upgrade / RTDB Needed)'
             : (liveStatus && liveStatus.label) || info.label || 'Cloud Firestore Live Sync';
         if (adminSyncModeLabel) adminSyncModeLabel.textContent = badgeLabel;
         if (cloudSyncCurrentModeText) cloudSyncCurrentModeText.textContent = info.label || badgeLabel;
@@ -1436,14 +1450,19 @@ function initAdminPortal() {
     void getFirebaseStore().then((fb) => {
         if (fb && typeof fb.subscribeSyncStatus === 'function') {
             fb.subscribeSyncStatus((st) => {
+                updateQuotaAlertBanner(st);
                 if (adminSyncModeLabel && st && st.label) {
                     adminSyncModeLabel.textContent = st.quotaExceeded
-                        ? '⚠ Firestore Quota Reached (Express/RTDB Active)'
+                        ? '⚠ Firestore Quota Reached (Upgrade / RTDB Needed)'
                         : st.label;
                 }
             });
         }
     });
+
+    if (quotaBannerSwitchSyncBtn && adminCloudSyncBtn) {
+        quotaBannerSwitchSyncBtn.addEventListener('click', () => adminCloudSyncBtn.click());
+    }
 
     if (adminCloudSyncBtn && adminCloudSyncModal) {
         adminCloudSyncBtn.addEventListener('click', async () => {
@@ -1495,6 +1514,137 @@ function initAdminPortal() {
             await refreshSyncModeBadge();
             stopAdminFirestoreSubscription();
             await startAdminFirestoreSubscription();
+        });
+    }
+
+    // APP FORCE-UPDATE CONTROL MODAL
+    const adminAppUpdateBtn = document.getElementById('adminAppUpdateBtn');
+    const adminAppUpdateModal = document.getElementById('adminAppUpdateModal');
+    const closeAppUpdateModalBtn = document.getElementById('closeAppUpdateModalBtn');
+    const appUpdateCurrentVerText = document.getElementById('appUpdateCurrentVerText');
+    const appUpdateStatusBadge = document.getElementById('appUpdateStatusBadge');
+    const appUpdateMinCodeInput = document.getElementById('appUpdateMinCodeInput');
+    const appUpdateVersionNameInput = document.getElementById('appUpdateVersionNameInput');
+    const appUpdateApkUrlInput = document.getElementById('appUpdateApkUrlInput');
+    const appUpdateNotesInput = document.getElementById('appUpdateNotesInput');
+    const appUpdateStatusMsg = document.getElementById('appUpdateStatusMsg');
+    const saveAppUpdateForceBtn = document.getElementById('saveAppUpdateForceBtn');
+    const disableAppUpdateBtn = document.getElementById('disableAppUpdateBtn');
+
+    function renderAppUpdateBadge(cfg, curVer) {
+        if (!appUpdateStatusBadge) return;
+        const locked = Boolean(cfg && cfg.forceUpdate === true && Number(cfg.minRequiredCode || 0) > Number(curVer?.versionCode || 0));
+        if (cfg && cfg.forceUpdate === true) {
+            appUpdateStatusBadge.className = 'app-update-status-pill is-locked';
+            appUpdateStatusBadge.textContent = locked
+                ? `🔒 Active Lock (< Code ${cfg.minRequiredCode})`
+                : `🔒 Lock Published (Code ${cfg.minRequiredCode})`;
+        } else {
+            appUpdateStatusBadge.className = 'app-update-status-pill is-unlocked';
+            appUpdateStatusBadge.textContent = '🔓 Unlocked';
+        }
+    }
+
+    async function loadAppUpdateModalFields() {
+        const fb = await getFirebaseStore();
+        const curVer = fb && typeof fb.getCurrentAppVersion === 'function'
+            ? fb.getCurrentAppVersion()
+            : { versionCode: 2, versionName: '2.0.0', defaultApkUrl: 'https://github.com/Wecare78/ACCOUNTFUNDS.P/releases/download/latest-apk/AccountFunds.apk' };
+        if (appUpdateCurrentVerText) {
+            appUpdateCurrentVerText.textContent = `v${curVer.versionName} (Code ${curVer.versionCode})`;
+        }
+        const cfg = fb && typeof fb.getAppUpdateConfig === 'function' ? await fb.getAppUpdateConfig() : null;
+        const suggestedCode = cfg && Number(cfg.minRequiredCode) > curVer.versionCode
+            ? Number(cfg.minRequiredCode)
+            : curVer.versionCode + 1;
+        if (appUpdateMinCodeInput) appUpdateMinCodeInput.value = String(suggestedCode);
+        if (appUpdateVersionNameInput) {
+            appUpdateVersionNameInput.value = (cfg && cfg.forceUpdate && cfg.latestVersionName) ? cfg.latestVersionName : `${curVer.versionCode + 1}.0.0`;
+        }
+        if (appUpdateApkUrlInput) appUpdateApkUrlInput.value = (cfg && cfg.apkDownloadUrl) || curVer.defaultApkUrl;
+        if (appUpdateNotesInput) {
+            appUpdateNotesInput.value = (cfg && cfg.releaseNotes) || 'A mandatory new version is available. Download and install the latest APK to continue.';
+        }
+        renderAppUpdateBadge(cfg, curVer);
+    }
+
+    if (adminAppUpdateBtn && adminAppUpdateModal) {
+        adminAppUpdateBtn.addEventListener('click', async () => {
+            if (appUpdateStatusMsg) appUpdateStatusMsg.style.display = 'none';
+            adminAppUpdateModal.style.display = 'flex';
+            await loadAppUpdateModalFields();
+        });
+    }
+    if (closeAppUpdateModalBtn && adminAppUpdateModal) {
+        closeAppUpdateModalBtn.addEventListener('click', () => {
+            adminAppUpdateModal.style.display = 'none';
+        });
+        adminAppUpdateModal.addEventListener('click', (e) => {
+            if (e.target === adminAppUpdateModal) adminAppUpdateModal.style.display = 'none';
+        });
+    }
+    if (saveAppUpdateForceBtn) {
+        saveAppUpdateForceBtn.addEventListener('click', async () => {
+            const fb = await getFirebaseStore();
+            if (!fb || typeof fb.adminSaveAppUpdateConfig !== 'function') return;
+            const curVer = fb.getCurrentAppVersion ? fb.getCurrentAppVersion() : { versionCode: 2, versionName: '2.0.0', defaultApkUrl: '' };
+            const minCode = Math.max(1, Math.floor(Number(appUpdateMinCodeInput?.value || curVer.versionCode + 1)));
+            const verName = String(appUpdateVersionNameInput?.value || '').trim() || `${minCode}.0.0`;
+            const apkUrl = String(appUpdateApkUrlInput?.value || '').trim() || curVer.defaultApkUrl;
+            const notes = String(appUpdateNotesInput?.value || '').trim() || 'Please install the latest update to continue.';
+
+            saveAppUpdateForceBtn.disabled = true;
+            try {
+                const res = await fb.adminSaveAppUpdateConfig({
+                    minRequiredCode: minCode,
+                    latestVersionName: verName,
+                    apkDownloadUrl: apkUrl,
+                    releaseNotes: notes,
+                    forceUpdate: true,
+                });
+                renderAppUpdateBadge(res?.config, curVer);
+                if (appUpdateStatusMsg) {
+                    const warnNote = minCode <= curVer.versionCode
+                        ? ` Note: Code ${minCode} will only lock versions strictly below ${minCode}.`
+                        : ` All builds below Code ${minCode} are now locked until updated.`;
+                    appUpdateStatusMsg.textContent = (res?.ok
+                        ? `✓ Force Update v${verName} (Code ${minCode}) published!`
+                        : '⚠ Saved locally — Firestore quota or connection prevented cloud write.') + warnNote;
+                    appUpdateStatusMsg.className = `message ${res?.ok ? 'success' : 'error'}`;
+                    appUpdateStatusMsg.style.display = 'block';
+                }
+                reportAdminActionResult(res, `🚀 Force Update v${verName} (Code ${minCode}) Published`);
+            } finally {
+                saveAppUpdateForceBtn.disabled = false;
+            }
+        });
+    }
+    if (disableAppUpdateBtn) {
+        disableAppUpdateBtn.addEventListener('click', async () => {
+            const fb = await getFirebaseStore();
+            if (!fb || typeof fb.adminSaveAppUpdateConfig !== 'function') return;
+            const curVer = fb.getCurrentAppVersion ? fb.getCurrentAppVersion() : { versionCode: 2, versionName: '2.0.0', defaultApkUrl: '' };
+            disableAppUpdateBtn.disabled = true;
+            try {
+                const res = await fb.adminSaveAppUpdateConfig({
+                    minRequiredCode: curVer.versionCode,
+                    latestVersionName: curVer.versionName,
+                    apkDownloadUrl: String(appUpdateApkUrlInput?.value || '').trim() || curVer.defaultApkUrl,
+                    releaseNotes: String(appUpdateNotesInput?.value || '').trim(),
+                    forceUpdate: false,
+                });
+                renderAppUpdateBadge(res?.config, curVer);
+                if (appUpdateStatusMsg) {
+                    appUpdateStatusMsg.textContent = res?.ok
+                        ? '✓ Force-Update lock disabled. All users can access the app normally.'
+                        : '⚠ Updated locally — cloud write failed.';
+                    appUpdateStatusMsg.className = `message ${res?.ok ? 'success' : 'error'}`;
+                    appUpdateStatusMsg.style.display = 'block';
+                }
+                reportAdminActionResult(res, '🔓 App Force-Update Lock Disabled');
+            } finally {
+                disableAppUpdateBtn.disabled = false;
+            }
         });
     }
 

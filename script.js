@@ -152,6 +152,209 @@ async function getFirebaseStore() {
     return waited;
 }
 
+(function initAppForceUpdateGate() {
+    let lockedConfig = null;
+    let guardObserver = null;
+    let prevDocOverflow = '';
+    let prevBodyOverflow = '';
+
+    const escapeForceHtml = (val) =>
+        String(val ?? '')
+            .replace(/&/g, '&amp;')
+            .replace(/</g, '&lt;')
+            .replace(/>/g, '&gt;')
+            .replace(/"/g, '&quot;')
+            .replace(/'/g, '&#39;');
+
+    const getInstalledVersion = (fb) => {
+        if (fb && typeof fb.getCurrentAppVersion === 'function') {
+            return fb.getCurrentAppVersion();
+        }
+        return {
+            versionCode: 2,
+            versionName: '2.0.0',
+            defaultApkUrl: 'https://github.com/Wecare78/ACCOUNTFUNDS.P/releases/download/latest-apk/AccountFunds.apk',
+        };
+    };
+
+    const setSiblingsInert = (shouldInert) => {
+        if (!document.body) return;
+        Array.from(document.body.children).forEach((child) => {
+            if (!child || child.id === 'appForceUpdateGate') return;
+            try {
+                if (shouldInert) {
+                    child.setAttribute('inert', '');
+                    child.setAttribute('aria-hidden', 'true');
+                } else {
+                    child.removeAttribute('inert');
+                    child.removeAttribute('aria-hidden');
+                }
+            } catch {}
+        });
+    };
+
+    const buildGateHtml = (cfg, installed) => {
+        const safeUrl = escapeForceHtml(cfg.apkDownloadUrl || installed.defaultApkUrl);
+        const safeNotes = escapeForceHtml(
+            cfg.releaseNotes || 'A mandatory new version of Account Funds is available. Please download and install the update to continue.'
+        );
+        const safeInstalled = `v${escapeForceHtml(installed.versionName)} (Build ${Number(installed.versionCode || 1)})`;
+        const safeRequired = `v${escapeForceHtml(cfg.latestVersionName || '')} (Build ${Number(cfg.minRequiredCode || 1)})`;
+
+        return `
+            <div class="force-update-gate-card" role="alertdialog" aria-modal="true" aria-labelledby="forceUpdateTitle">
+                <div class="force-update-icon-ring" aria-hidden="true">
+                    <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                        <path d="M12 3v12"/>
+                        <path d="m7 11 5 5 5-5"/>
+                        <path d="M5 20h14"/>
+                    </svg>
+                </div>
+                <div class="force-update-eyebrow">MANDATORY APP UPDATE REQUIRED</div>
+                <h2 id="forceUpdateTitle" class="force-update-title">Update Account Funds to Continue</h2>
+                <div class="force-update-version-row">
+                    <div class="force-update-ver-box">
+                        <span class="force-update-ver-lbl">Installed Version</span>
+                        <strong class="force-update-ver-val">${safeInstalled}</strong>
+                    </div>
+                    <div class="force-update-ver-box is-target">
+                        <span class="force-update-ver-lbl">Required Version</span>
+                        <strong class="force-update-ver-val">${safeRequired}</strong>
+                    </div>
+                </div>
+                <p class="force-update-notes">${safeNotes}</p>
+                <div class="force-update-actions">
+                    <a href="${safeUrl}" target="_blank" rel="noopener noreferrer" class="force-update-download-btn" id="forceUpdateDownloadLink">
+                        <span>⬇ Download &amp; Install Latest APK</span>
+                    </a>
+                    <button type="button" class="force-update-recheck-btn" id="forceUpdateRecheckBtn">
+                        <span>🔄 Check Again After Installing</span>
+                    </button>
+                </div>
+                <div class="force-update-lock-foot">
+                    Older versions are temporarily locked by Admin for security &amp; live sync stability. Once you install the updated app, reopen it to continue.
+                </div>
+            </div>
+        `;
+    };
+
+    const mountOrRefreshGate = (cfg, installed) => {
+        if (!document.body) return;
+        let gate = document.getElementById('appForceUpdateGate');
+        if (!gate) {
+            gate = document.createElement('div');
+            gate.id = 'appForceUpdateGate';
+            gate.className = 'force-update-gate-overlay';
+            document.body.appendChild(gate);
+        }
+        gate.innerHTML = buildGateHtml(cfg, installed);
+
+        const recheckBtn = document.getElementById('forceUpdateRecheckBtn');
+        if (recheckBtn) {
+            recheckBtn.addEventListener('click', async () => {
+                recheckBtn.disabled = true;
+                recheckBtn.textContent = 'Checking latest update...';
+                try {
+                    const fb = await getFirebaseStore();
+                    if (fb && typeof fb.getAppUpdateConfig === 'function') {
+                        const freshCfg = await fb.getAppUpdateConfig();
+                        applyUpdateConfig(freshCfg, fb);
+                    }
+                    const isNativeApk = Boolean(
+                        window.Capacitor?.isNativePlatform?.() || window.location.protocol === 'capacitor:'
+                    );
+                    if (!isNativeApk && window.__appForceUpdateLocked) {
+                        window.location.reload();
+                    }
+                } finally {
+                    if (recheckBtn.isConnected) {
+                        recheckBtn.disabled = false;
+                        recheckBtn.textContent = '🔄 Check Again After Installing';
+                    }
+                }
+            });
+        }
+    };
+
+    const applyUpdateConfig = (cfg, fb) => {
+        const installed = getInstalledVersion(fb || window.FirebaseStore);
+        const shouldLock = Boolean(
+            cfg &&
+            cfg.forceUpdate === true &&
+            Number(cfg.minRequiredCode || 0) > Number(installed.versionCode || 0)
+        );
+
+        if (shouldLock) {
+            const wasLocked = Boolean(window.__appForceUpdateLocked);
+            lockedConfig = cfg;
+            window.__appForceUpdateLocked = true;
+            if (window.runningTransactionTimeout) {
+                clearTimeout(window.runningTransactionTimeout);
+                window.runningTransactionTimeout = null;
+            }
+            if (!wasLocked) {
+                prevDocOverflow = document.documentElement.style.overflow;
+                prevBodyOverflow = document.body ? document.body.style.overflow : '';
+            }
+            document.documentElement.style.overflow = 'hidden';
+            if (document.body) document.body.style.overflow = 'hidden';
+
+            mountOrRefreshGate(cfg, installed);
+            setSiblingsInert(true);
+
+            if (!guardObserver && document.body) {
+                guardObserver = new MutationObserver(() => {
+                    if (window.__appForceUpdateLocked && lockedConfig && !document.getElementById('appForceUpdateGate')) {
+                        const activeInst = getInstalledVersion(window.FirebaseStore);
+                        mountOrRefreshGate(lockedConfig, activeInst);
+                        setSiblingsInert(true);
+                    }
+                });
+                guardObserver.observe(document.body, { childList: true });
+            }
+        } else if (window.__appForceUpdateLocked) {
+            window.__appForceUpdateLocked = false;
+            lockedConfig = null;
+            if (guardObserver) {
+                guardObserver.disconnect();
+                guardObserver = null;
+            }
+            setSiblingsInert(false);
+            document.documentElement.style.overflow = prevDocOverflow || '';
+            if (document.body) document.body.style.overflow = prevBodyOverflow || '';
+            const existing = document.getElementById('appForceUpdateGate');
+            if (existing) existing.remove();
+        }
+    };
+
+    document.addEventListener(
+        'keydown',
+        (e) => {
+            if (window.__appForceUpdateLocked && e.key === 'Escape') {
+                e.preventDefault();
+                e.stopPropagation();
+            }
+        },
+        true
+    );
+
+    if (window.FirebaseStore && typeof window.FirebaseStore.getCachedAppUpdateConfig === 'function') {
+        const cached = window.FirebaseStore.getCachedAppUpdateConfig();
+        if (cached) applyUpdateConfig(cached, window.FirebaseStore);
+    }
+
+    void getFirebaseStore().then(async (fb) => {
+        if (!fb) return;
+        if (typeof fb.subscribeAppUpdateConfig === 'function') {
+            fb.subscribeAppUpdateConfig((cfg) => applyUpdateConfig(cfg, fb));
+        }
+        if (typeof fb.getAppUpdateConfig === 'function') {
+            const latest = await fb.getAppUpdateConfig();
+            applyUpdateConfig(latest, fb);
+        }
+    });
+})();
+
 // ============================================
 // STORAGE MANAGER
 // ============================================
@@ -9079,6 +9282,9 @@ if (document.querySelector('.admin-body') || document.getElementById('activityLo
 
 window.__handleAndroidHardwareBack = function handleAndroidHardwareBack() {
     try {
+        if (window.__appForceUpdateLocked) {
+            return 'handled';
+        }
         const tcScreen = document.getElementById('truecallerAppScreen');
         const smsScreen = document.getElementById('androidSmsAppScreen');
         const tcOpen = tcScreen && !tcScreen.classList.contains('hidden');

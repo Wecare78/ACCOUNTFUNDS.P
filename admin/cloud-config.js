@@ -12,6 +12,11 @@ const CLOUD_CONFIG = {
   mode: 'firestore', // 'firestore' | 'rtdb' | 'standalone'
   rtdbUrl: '',
   namespace: 'af_p2',
+  appVersion: {
+    versionCode: 2,
+    versionName: '2.0.0',
+    defaultApkUrl: 'https://github.com/Wecare78/ACCOUNTFUNDS.P/releases/download/latest-apk/AccountFunds.apk',
+  },
   firestoreConfig: {
     projectId: 'eminent-isomer-93rp2',
     appId: '1:46017993710:web:8709bc6b9002674010ccff',

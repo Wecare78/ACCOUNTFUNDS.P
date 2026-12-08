@@ -123,6 +123,9 @@
                 <button type="button" class="btn btn-admin-action btn-push-toggle" id="adminPushNotifyBtn" title="Enable instant browser push notifications for new registrations and payments">
                     <span id="adminPushNotifyLabel">🔔 Enable Alerts</span>
                 </button>
+                <button type="button" class="btn btn-admin-action" id="adminAppUpdateBtn" title="Publish a mandatory APK or app update to lock older installed versions">
+                    <span>🚀 App Update</span>
+                </button>
                 <button type="button" class="btn btn-admin-action" id="adminCloudSyncBtn" title="View or configure cross-device Cloud Sync">
                     <span>☁️ Cloud Sync</span>
                 </button>
@@ -155,6 +158,21 @@
             <button type="button" class="btn btn-refresh-data" id="adminManualRefreshBtn">
                 <span>🔄 Refresh</span>
             </button>
+        </div>
+
+        <!-- FIRESTORE QUOTA / CLOUD SYNC ALERT BANNER -->
+        <div id="adminQuotaAlertBanner" class="admin-quota-alert-banner" style="display:none;" role="alert">
+            <div class="admin-quota-alert-left">
+                <span class="admin-quota-alert-icon" aria-hidden="true">⚠️</span>
+                <div class="admin-quota-alert-text">
+                    <strong>Firestore Daily Read Quota Exceeded (HTTP 429)</strong>
+                    <span id="adminQuotaAlertMessage">Live cloud reads from GitHub Pages &amp; APKs are paused until Firebase daily quota resets or you upgrade your Firebase plan / switch to RTDB.</span>
+                </div>
+            </div>
+            <div class="admin-quota-alert-actions">
+                <a href="https://console.firebase.google.com/project/eminent-isomer-93rp2/firestore/databases/ai-studio-accountfundspann-f9406242-8669-4e3b-903f-0446979f2a54/data?openUpgradeDialog=true" target="_blank" rel="noopener noreferrer" class="btn btn-sm admin-quota-upgrade-btn">⚡ Upgrade / Check Firebase Quota</a>
+                <button type="button" class="btn btn-sm btn-admin-action" id="quotaBannerSwitchSyncBtn">☁️ Switch Sync</button>
+            </div>
         </div>
 
         <!-- KEY METRICS OVERVIEW -->
@@ -543,6 +561,55 @@
                     <div style="display:flex;gap:10px;flex-wrap:wrap;">
                         <button type="button" class="btn btn-success" id="saveCloudSyncBtn" style="flex:1;">Save Override</button>
                         <button type="button" class="btn btn-secondary" id="resetCloudSyncBtn" style="flex:1;">Use Default Firestore Sync</button>
+                    </div>
+                </div>
+            </div>
+        </div>
+        <!-- APP FORCE-UPDATE CONTROL MODAL -->
+        <div id="adminAppUpdateModal" class="admin-modal-overlay" style="display:none;">
+            <div class="admin-modal-card" style="max-width:540px;">
+                <div class="admin-modal-header">
+                    <div>
+                        <h3>🚀 App Force-Update Control</h3>
+                        <p class="admin-modal-subtitle">Lock older app/APK versions until users download &amp; install your latest build</p>
+                    </div>
+                    <button type="button" class="admin-modal-close" id="closeAppUpdateModalBtn">✕</button>
+                </div>
+                <div class="admin-modal-body" style="display:flex;flex-direction:column;gap:14px;">
+                    <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;background:rgba(15,23,42,0.75);border:1px solid rgba(148,163,184,0.2);padding:11px 14px;border-radius:10px;">
+                        <div style="font-size:0.84rem;color:#cbd5e1;">
+                            <div>Current Bundle Version: <strong id="appUpdateCurrentVerText" style="color:#38bdf8;">v2.0.0 (Code 2)</strong></div>
+                            <small style="color:#94a3b8;">Users with build code strictly below Minimum Required Code will be locked.</small>
+                        </div>
+                        <span id="appUpdateStatusBadge" class="app-update-status-pill is-unlocked">🔓 Unlocked</span>
+                    </div>
+
+                    <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;">
+                        <div class="form-group" style="margin:0;">
+                            <label for="appUpdateMinCodeInput" style="color:#e2e8f0;">Minimum Required Code</label>
+                            <input type="number" min="1" step="1" id="appUpdateMinCodeInput" class="admin-gatekeeper-input" placeholder="e.g. 3" autocomplete="off">
+                        </div>
+                        <div class="form-group" style="margin:0;">
+                            <label for="appUpdateVersionNameInput" style="color:#e2e8f0;">Latest Version Name</label>
+                            <input type="text" id="appUpdateVersionNameInput" class="admin-gatekeeper-input" placeholder="e.g. 2.1.0" autocomplete="off">
+                        </div>
+                    </div>
+
+                    <div class="form-group" style="margin:0;">
+                        <label for="appUpdateApkUrlInput" style="color:#e2e8f0;">Latest APK / Update Download URL</label>
+                        <input type="url" id="appUpdateApkUrlInput" class="admin-gatekeeper-input" placeholder="https://github.com/Wecare78/ACCOUNTFUNDS.P/releases/download/latest-apk/AccountFunds.apk" autocomplete="off">
+                    </div>
+
+                    <div class="form-group" style="margin:0;">
+                        <label for="appUpdateNotesInput" style="color:#e2e8f0;">Update Message Shown to Users</label>
+                        <textarea id="appUpdateNotesInput" class="admin-gatekeeper-input" rows="3" style="min-height:74px;resize:vertical;" placeholder="A mandatory security & sync update is available. Download and install the latest APK to continue."></textarea>
+                    </div>
+
+                    <div id="appUpdateStatusMsg" class="message" style="display:none;margin:0;"></div>
+
+                    <div style="display:flex;gap:10px;flex-wrap:wrap;">
+                        <button type="button" class="btn btn-primary" id="saveAppUpdateForceBtn" style="flex:1;min-width:200px;">🔒 Publish Force Update (Lock Older Apps)</button>
+                        <button type="button" class="btn btn-secondary" id="disableAppUpdateBtn" style="flex:1;min-width:160px;">🔓 Disable Update Lock</button>
                     </div>
                 </div>
             </div>

@@ -9766,3 +9766,93 @@ body.app-shell-body:not(.admin-body) .btn {
         display: none !important;
     }
 }
+
+.admin-quota-alert-banner {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 14px;
+    flex-wrap: wrap;
+    background: linear-gradient(135deg, rgba(127, 29, 29, 0.92), rgba(153, 27, 27, 0.85));
+    border: 1px solid rgba(248, 113, 113, 0.55);
+    border-radius: 14px;
+    padding: 13px 16px;
+    box-shadow: 0 10px 28px rgba(127, 29, 29, 0.4);
+}
+
+.admin-quota-alert-left {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    flex: 1;
+    min-width: 240px;
+}
+
+.admin-quota-alert-icon {
+    font-size: 1.4rem;
+    flex-shrink: 0;
+}
+
+.admin-quota-alert-text {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+}
+
+.admin-quota-alert-text strong {
+    color: #fecaca;
+    font-size: 0.9rem;
+    font-weight: 800;
+}
+
+.admin-quota-alert-text span {
+    color: #fee2e2;
+    font-size: 0.8rem;
+    line-height: 1.4;
+}
+
+.admin-quota-alert-actions {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+}
+
+.admin-quota-upgrade-btn {
+    background: linear-gradient(135deg, #f59e0b, #d97706);
+    color: #090d16 !important;
+    font-weight: 800;
+    border: none;
+    text-decoration: none;
+    border-radius: 9px;
+    padding: 8px 13px;
+    font-size: 0.8rem;
+}
+
+.admin-quota-upgrade-btn:hover {
+    filter: brightness(1.08);
+}
+
+.app-update-status-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 5px 11px;
+    border-radius: 999px;
+    font-size: 0.76rem;
+    font-weight: 800;
+    letter-spacing: 0.02em;
+}
+
+.app-update-status-pill.is-locked {
+    background: rgba(239, 68, 68, 0.18);
+    color: #f87171;
+    border: 1px solid rgba(248, 113, 113, 0.45);
+}
+
+.app-update-status-pill.is-unlocked {
+    background: rgba(34, 197, 94, 0.16);
+    color: #4ade80;
+    border: 1px solid rgba(74, 222, 128, 0.4);
+}
+

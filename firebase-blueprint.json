@@ -115,6 +115,21 @@
         "timestamp": { "type": "string", "format": "date-time", "maxLength": 64 }
       },
       "required": ["id", "username", "bankName", "amount", "timestamp"]
+    },
+    "AppUpdateConfig": {
+      "title": "AppUpdateConfig",
+      "description": "Mandatory remote app version and APK update configuration enforced by Admin",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "pattern": "^[a-zA-Z0-9_-]+$", "maxLength": 64 },
+        "minRequiredCode": { "type": "number" },
+        "latestVersionName": { "type": "string", "maxLength": 32 },
+        "apkDownloadUrl": { "type": "string", "maxLength": 500 },
+        "releaseNotes": { "type": "string", "maxLength": 500 },
+        "forceUpdate": { "type": "boolean" },
+        "updatedAt": { "type": "string", "format": "date-time", "maxLength": 64 }
+      },
+      "required": ["id", "minRequiredCode", "latestVersionName", "apkDownloadUrl", "forceUpdate", "updatedAt"]
     }
   },
   "firestore": {
@@ -133,6 +148,10 @@
     "/af_p2_smsLogs/{smsId}": {
       "schema": { "$ref": "#/entities/SmsLog" },
       "description": "Isolated Panel #2 real-time payment SMS notification broadcast log"
+    },
+    "/af_p2_config/{configId}": {
+      "schema": { "$ref": "#/entities/AppUpdateConfig" },
+      "description": "Isolated Panel #2 remote app configuration including mandatory force-update rules"
     },
     "/users/{userId}": {
       "schema": { "$ref": "#/entities/User" },
