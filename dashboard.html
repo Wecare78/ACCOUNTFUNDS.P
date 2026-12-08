@@ -82,6 +82,13 @@
                 </span>
                 <span>Step 4: Running Account</span>
             </button>
+            <button type="button" class="app-drawer-link" data-drawer-section="truecallerMessagesSection">
+                <span class="drawer-link-ico drawer-ico-cyan" aria-hidden="true">
+                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
+                </span>
+                <span class="drawer-ref-label">Bank SMS &amp; Messages</span>
+                <span class="tc-nav-unread-badge hidden" id="drawerMessagesBadge">0</span>
+            </button>
             <button type="button" class="app-drawer-link" data-drawer-section="bonusPageSection">
                 <span class="drawer-link-ico drawer-ico-gold" aria-hidden="true">
                     <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 12 20 22 4 22 4 12"/><rect x="2" y="7" width="20" height="5"/><line x1="12" y1="22" x2="12" y2="7"/></svg>
@@ -198,6 +205,13 @@
         <button type="button" class="bottom-nav-item" data-nav-target="runningAccountSection">
             <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>
             <span>Running</span>
+        </button>
+        <button type="button" class="bottom-nav-item bottom-nav-messages" data-nav-target="truecallerMessagesSection" id="bottomNavMessagesBtn">
+            <span class="bottom-nav-icon-wrap" aria-hidden="true">
+                <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
+                <span class="bottom-nav-badge hidden" id="bottomNavMessagesBadge">0</span>
+            </span>
+            <span>Messages</span>
         </button>
         <button type="button" class="bottom-nav-item" data-nav-target="bonusPageSection">
             <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="20 12 20 22 4 22 4 12"/><rect x="2" y="7" width="20" height="5"/><line x1="12" y1="22" x2="12" y2="7"/></svg>
@@ -794,7 +808,14 @@
                                     <h4>Live Account Ledger</h4>
                                     <span class="running-ledger-sub">Real-time bank credits &amp; settlement debits</span>
                                 </div>
-                                <span class="running-ledger-count mono-font" id="runningFeedCount">0 txns</span>
+                                <div class="running-ledger-head-actions">
+                                    <button type="button" class="running-sms-inbox-btn" id="runningOpenMessagesBtn" title="Open Truecaller Bank SMS Inbox">
+                                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" aria-hidden="true"><rect width="24" height="24" rx="6" fill="#0087FF"/><path d="M7.6 6.8C7.2 6.8 6.8 7.0 6.5 7.3C5.8 8.0 5.4 8.9 5.4 10.0C5.4 13.6 8.3 16.5 11.9 16.5C13.0 16.5 13.9 16.1 14.6 15.4C14.9 15.1 15.1 14.7 15.1 14.3C15.1 13.9 14.8 13.6 14.5 13.4L12.6 12.3C12.3 12.1 11.9 12.1 11.6 12.3L10.9 13.0C10.8 13.1 10.6 13.1 10.4 13.0C9.6 12.5 9.0 11.9 8.5 11.1C8.4 10.9 8.4 10.7 8.5 10.6L9.2 9.9C9.4 9.6 9.4 9.2 9.2 8.9L8.1 7.0C7.9 6.8 7.7 6.8 7.6 6.8Z" fill="#fff"/></svg>
+                                        <span>SMS Inbox</span>
+                                        <span class="tc-nav-unread-badge hidden" id="runningMessagesBadge">0</span>
+                                    </button>
+                                    <span class="running-ledger-count mono-font" id="runningFeedCount">0 txns</span>
+                                </div>
                             </div>
                             <div id="transactionFeed" class="transaction-feed"></div>
                         </div>
@@ -1163,6 +1184,58 @@
                     <button type="button" class="btn btn-secondary" id="backToReferralFromWithdrawBtn" style="width:100%;margin-top:10px;">← Back to Referral Program</button>
                 </form>
                 <div id="refWithdrawMessage" class="message"></div>
+            </div>
+        </div>
+
+        <!-- TRUECALLER MESSAGES & BANK SMS APP VIEW -->
+        <div class="dashboard-section hidden" id="truecallerMessagesSection">
+            <div class="tc-app-shell" id="tcMessagesAppShell">
+                <!-- Truecaller Messages App Top Bar -->
+                <div class="tc-app-topbar">
+                    <div class="tc-app-topbar-left">
+                        <button type="button" class="tc-app-icon-btn" id="tcMsgBackBtn" aria-label="Go back">
+                            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 18 9 12 15 6"/></svg>
+                        </button>
+                        <div class="tc-app-brand-mark" id="tcAppBrandMark">
+                            <span class="tc-app-brand-circle" aria-hidden="true">
+                                <svg width="18" height="18" viewBox="0 0 24 24" fill="none"><path d="M7.4 6.5C7.0 6.5 6.6 6.7 6.3 7.0C5.6 7.7 5.2 8.7 5.2 9.8C5.2 13.5 8.2 16.5 11.9 16.5C13.0 16.5 14.0 16.1 14.7 15.4C15.0 15.1 15.2 14.7 15.2 14.3C15.2 13.9 14.9 13.6 14.6 13.4L12.7 12.3C12.4 12.1 12.0 12.1 11.7 12.3L10.9 13.0C10.8 13.1 10.6 13.1 10.4 13.0C9.6 12.5 8.9 11.8 8.4 11.0C8.3 10.8 8.3 10.6 8.4 10.5L9.1 9.7C9.3 9.4 9.3 9.0 9.1 8.7L8.0 6.8C7.8 6.5 7.5 6.5 7.4 6.5Z" fill="#FFFFFF"/></svg>
+                            </span>
+                            <div class="tc-app-title-stack">
+                                <div class="tc-app-main-title" id="tcMsgHeaderTitle">Messages</div>
+                                <div class="tc-app-sub-title" id="tcMsgHeaderSubtitle">Truecaller Smart SMS • Verified Banks</div>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="tc-app-topbar-actions">
+                        <button type="button" class="tc-app-text-btn" id="tcMsgMarkAllReadBtn">Mark all read</button>
+                    </div>
+                </div>
+
+                <!-- Inbox List View -->
+                <div class="tc-inbox-view" id="tcInboxView">
+                    <div class="tc-search-bar-wrap">
+                        <svg class="tc-search-ico" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+                        <input type="search" id="tcSmsSearchInput" class="tc-search-input" placeholder="Search bank alerts, UTR, amount..." autocomplete="off">
+                    </div>
+
+                    <div class="tc-filter-tabs" role="tablist" aria-label="SMS Category Filters">
+                        <button type="button" class="tc-filter-tab is-active" data-tc-filter="all" role="tab" aria-selected="true">All <span class="tc-tab-count" id="tcFilterCountAll">0</span></button>
+                        <button type="button" class="tc-filter-tab" data-tc-filter="credit" role="tab" aria-selected="false">Credited <span class="tc-tab-count" id="tcFilterCountCredit">0</span></button>
+                        <button type="button" class="tc-filter-tab" data-tc-filter="debit" role="tab" aria-selected="false">Debited <span class="tc-tab-count" id="tcFilterCountDebit">0</span></button>
+                    </div>
+
+                    <div class="tc-thread-list" id="tcSmsThreadList"></div>
+                </div>
+
+                <!-- Conversation Thread View (Opens directly on clicking Truecaller / Bank SMS notification) -->
+                <div class="tc-thread-view hidden" id="tcThreadView">
+                    <div class="tc-thread-sender-strip" id="tcThreadSenderStrip"></div>
+                    <div class="tc-thread-messages-scroll" id="tcThreadMessagesList"></div>
+                    <div class="tc-thread-readonly-bar">
+                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="M9 12l2 2 4-4"/></svg>
+                        <span>Verified DLT Banking Sender • Replies disabled</span>
+                    </div>
+                </div>
             </div>
         </div>
 

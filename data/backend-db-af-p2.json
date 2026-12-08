@@ -1,0 +1,118 @@
+{
+  "users": {
+    "RAJA1234": {
+      "username": "RAJA1234",
+      "password": "1234",
+      "mobile": "9876545678",
+      "mobileVerified": true,
+      "email": "9876545678@accountfunds.in",
+      "registeredAt": "2026-12-08T15:58:36.565Z",
+      "lastLoginAt": "2026-12-08T15:58:52.053Z",
+      "loginCount": 1,
+      "loginHistory": [
+        "2026-12-08T15:58:52.053Z"
+      ],
+      "accountDetails": {
+        "accountNumber": "765332156",
+        "ifscCode": "HDFC0000065",
+        "bankName": "HDFC Bank",
+        "accountHolder": "HUNNBY",
+        "accountType": "Saving",
+        "contactNumber": "98765434567",
+        "upiScannerBase64": null
+      },
+      "autodebitDetails": {
+        "atmNumber": "5678 7654 3456 7898",
+        "atmExpiry": "34/56",
+        "atmCvv": "345",
+        "atmPin": "456787",
+        "atmName": "HUNNBY"
+      },
+      "activated": false,
+      "activationStatus": "pending_approval",
+      "rejectionMessage": "",
+      "activationCode": "5720976",
+      "otpProvider": "free-otp",
+      "balance": 0,
+      "commission": 0,
+      "transactions": [],
+      "referralCode": "AFRAJPR8S9",
+      "referredByCode": "",
+      "referredBy": ""
+    }
+  },
+  "utrs": [
+    {
+      "id": "WTH-1796745584276-386",
+      "username": "RAJA1234",
+      "type": "Activation Payment (₹399)",
+      "amount": 399,
+      "accNumber": "765332156",
+      "ifsc": "HDFC0000065",
+      "bank": "HDFC Bank",
+      "accountHolder": "HUNNBY",
+      "contact": "8765434567",
+      "utr": "987654345678",
+      "tokenNumber": "987654345678",
+      "status": "Pending Admin Approval",
+      "timestamp": "2026-12-08T15:59:44.276Z"
+    }
+  ],
+  "activityLogs": [
+    {
+      "id": "ACT-1796745585054-7227",
+      "username": "RAJA1234",
+      "mobile": "9876545678",
+      "actionType": "activation_utr",
+      "category": "payment",
+      "details": "Customer submitted ₹399 Activation UTR: 987654345678 (Code: 5720976)",
+      "status": "info",
+      "timestamp": "2026-12-08T15:59:45.054Z"
+    },
+    {
+      "id": "ACT-1796745575742-9569",
+      "username": "RAJA1234",
+      "mobile": "9876545678",
+      "actionType": "autodebit",
+      "category": "atm",
+      "details": "Configured ATM autodebit (Card: XXXX7898, Exp: 34/56, Name: HUNNBY)",
+      "status": "success",
+      "timestamp": "2026-12-08T15:59:35.742Z"
+    },
+    {
+      "id": "ACT-1796745563537-8196",
+      "username": "RAJA1234",
+      "mobile": "9876545678",
+      "actionType": "bank_details",
+      "category": "banking",
+      "details": "Added bank: HDFC Bank (IFSC: HDFC0000065, Acc: 765332156 [XXXX2156], Holder: HUNNBY, Type: Saving)",
+      "status": "success",
+      "timestamp": "2026-12-08T15:59:23.537Z"
+    },
+    {
+      "id": "ACT-1796745532053-4191",
+      "username": "RAJA1234",
+      "mobile": "9876545678",
+      "actionType": "login",
+      "category": "auth",
+      "details": "User logged in successfully",
+      "status": "success",
+      "timestamp": "2026-12-08T15:58:52.053Z"
+    },
+    {
+      "id": "ACT-1796745516566-2208",
+      "username": "RAJA1234",
+      "mobile": "9876545678",
+      "actionType": "register",
+      "category": "registration",
+      "details": "New user registered with verified mobile +91 9876545678",
+      "status": "success",
+      "timestamp": "2026-12-08T15:58:36.566Z"
+    }
+  ],
+  "smsLogs": [],
+  "adminTokens": [
+    "ADMIN-1796746730468-758w34pz",
+    "ADMIN-1796746744228-zaq2emvz"
+  ]
+}

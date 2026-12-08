@@ -822,17 +822,44 @@ function initAdminPortal() {
         });
     }
 
-    function showAdminToast(message) {
+    function showAdminToast(message, variant = 'info') {
         const existing = document.getElementById('adminToastBanner');
         if (existing) existing.remove();
         const toast = document.createElement('div');
         toast.id = 'adminToastBanner';
         toast.className = 'admin-toast';
+        if (variant === 'error') {
+            toast.style.borderColor = 'rgba(239, 68, 68, 0.7)';
+            toast.style.background = 'rgba(127, 29, 29, 0.95)';
+        } else if (variant === 'warning') {
+            toast.style.borderColor = 'rgba(245, 158, 11, 0.7)';
+            toast.style.background = 'rgba(120, 53, 15, 0.95)';
+        }
         toast.textContent = message;
         document.body.appendChild(toast);
         setTimeout(() => {
             if (toast && toast.parentElement) toast.remove();
-        }, 2600);
+        }, variant === 'error' || variant === 'warning' ? 4200 : 2600);
+    }
+
+    function reportAdminActionResult(res, successMsg) {
+        if (res && res.ok) {
+            if (res.quotaExceeded) {
+                showAdminToast(`${successMsg} (via Live Server — Firestore daily quota reached)`);
+            } else {
+                showAdminToast(successMsg);
+            }
+            return true;
+        }
+        const errTxt = String(res?.error || '').toLowerCase();
+        if (errTxt.includes('401') || errTxt.includes('auth')) {
+            showAdminToast('⚠ Not synced to server: Admin session expired. Please Logout & Login again.', 'error');
+        } else if (res?.quotaExceeded) {
+            showAdminToast('⚠ Firestore daily quota exceeded & Server unreachable. Connect RTDB URL in Cloud Sync.', 'error');
+        } else {
+            showAdminToast('⚠ Action saved locally only — Cloud/Server sync failed. Check connection.', 'warning');
+        }
+        return false;
     }
 
     function getAdminToken() {
@@ -1260,9 +1287,15 @@ function initAdminPortal() {
                 if (fb && typeof fb.forceSyncAdminDashboard === 'function') {
                     const res = await fb.forceSyncAdminDashboard();
                     if (res && res.ok) {
-                        showAdminToast(`✓ Cloud Synced (${res.usersCount} users, ${res.utrsCount} UTRs)`);
+                        if (res.mode === 'express' && res.quotaExceeded) {
+                            showAdminToast(`✓ Synced via Live Server (${res.usersCount} users, ${res.utrsCount} UTRs — Firestore quota full)`);
+                        } else {
+                            showAdminToast(`✓ Cloud Synced (${res.usersCount} users, ${res.utrsCount} UTRs)`);
+                        }
+                    } else if (res && res.quotaExceeded) {
+                        showAdminToast('⚠ Firestore daily quota exceeded — showing cached data', 'warning');
                     } else {
-                        showAdminToast('⚠ Offline / Reconnecting — showing latest cached data');
+                        showAdminToast('⚠ Offline / Reconnecting — showing latest cached data', 'warning');
                     }
                 } else {
                     stopAdminFirestoreSubscription();
@@ -1390,7 +1423,9 @@ function initAdminPortal() {
         if (!fb || typeof fb.getSyncModeInfo !== 'function') return;
         const info = await fb.getSyncModeInfo();
         const liveStatus = typeof fb.getSyncStatus === 'function' ? fb.getSyncStatus() : null;
-        const badgeLabel = (liveStatus && liveStatus.label) || info.label || 'Cloud Firestore Live Sync';
+        const badgeLabel = liveStatus?.quotaExceeded
+            ? '⚠ Firestore Quota Reached (Express/RTDB Active)'
+            : (liveStatus && liveStatus.label) || info.label || 'Cloud Firestore Live Sync';
         if (adminSyncModeLabel) adminSyncModeLabel.textContent = badgeLabel;
         if (cloudSyncCurrentModeText) cloudSyncCurrentModeText.textContent = info.label || badgeLabel;
         if (cloudSyncRtdbInput && info.rtdbUrl && !cloudSyncRtdbInput.value) {
@@ -1402,7 +1437,9 @@ function initAdminPortal() {
         if (fb && typeof fb.subscribeSyncStatus === 'function') {
             fb.subscribeSyncStatus((st) => {
                 if (adminSyncModeLabel && st && st.label) {
-                    adminSyncModeLabel.textContent = st.label;
+                    adminSyncModeLabel.textContent = st.quotaExceeded
+                        ? '⚠ Firestore Quota Reached (Express/RTDB Active)'
+                        : st.label;
                 }
             });
         }
@@ -1848,37 +1885,76 @@ function initAdminPortal() {
         });
 
         tbody.querySelectorAll('.roster-start-btn').forEach((btn) => {
-            btn.addEventListener('click', (e) => {
+            btn.addEventListener('click', async (e) => {
                 e.stopPropagation();
+                if (btn.disabled) return;
                 const uname = btn.getAttribute('data-username');
                 if (!uname) return;
-                if (latestAdminData?.users?.[uname]) {
-                    latestAdminData.users[uname].activated = true;
-                    latestAdminData.users[uname].activationStatus = 'approved';
-                    latestAdminData.users[uname].rejectionMessage = '';
+                btn.disabled = true;
+                try {
+                    const fb = await getFbStoreFast();
+                    const res = fb && typeof fb.adminApproveUserPanel === 'function' ? await fb.adminApproveUserPanel(uname, '') : null;
+                    if (latestAdminData?.users?.[uname]) {
+                        latestAdminData.users[uname].activated = true;
+                        latestAdminData.users[uname].activationStatus = 'approved';
+                        latestAdminData.users[uname].rejectionMessage = '';
+                    }
+                    if (res?.ok && Array.isArray(latestAdminData?.withdrawals)) {
+                        latestAdminData.withdrawals.forEach((w) => {
+                            if (!w || w.username !== uname) return;
+                            const t = String(w.type || '').toLowerCase();
+                            if (t.includes('bonus') || t.includes('referral')) return;
+                            const s = String(w.status || '').toLowerCase();
+                            if (!s.includes('approved') && !s.includes('receipt') && !s.includes('activated') && !s.includes('rejected')) {
+                                const is199 = Number(w.amount) === 199 || t.includes('199') || t.includes('upgrade');
+                                w.status = is199 ? '✓ Approved & Receipt Generated' : '✓ Approved & Activated';
+                            }
+                        });
+                        lastUtrsSig = '';
+                    }
                     lastRosterSig = '';
                     renderAdminDashboard();
+                    reportAdminActionResult(res, `✓ Panel Approved & Started for @${uname}`);
+                } finally {
+                    if (btn.isConnected) btn.disabled = false;
                 }
-                showAdminToast(`✓ Panel Approved & Started instantly for @${uname}`);
-                void getFbStoreFast().then((fb) => fb && typeof fb.adminApproveUserPanel === 'function' && fb.adminApproveUserPanel(uname, ''));
             });
         });
 
         tbody.querySelectorAll('.roster-reject-btn').forEach((btn) => {
-            btn.addEventListener('click', (e) => {
+            btn.addEventListener('click', async (e) => {
                 e.stopPropagation();
+                if (btn.disabled) return;
                 const uname = btn.getAttribute('data-username');
                 if (!uname) return;
-                const defaultRejectMsg = 'ADMIN REJECTED YOUR PAYMENT. KINDLY PAY THE CHARGES AND RUN.';
-                if (latestAdminData?.users?.[uname]) {
-                    latestAdminData.users[uname].activated = false;
-                    latestAdminData.users[uname].activationStatus = 'rejected';
-                    latestAdminData.users[uname].rejectionMessage = defaultRejectMsg;
+                btn.disabled = true;
+                try {
+                    const defaultRejectMsg = 'ADMIN REJECTED YOUR PAYMENT. KINDLY PAY THE CHARGES AND RUN.';
+                    const fb = await getFbStoreFast();
+                    const res = fb && typeof fb.adminRejectUserPayment === 'function' ? await fb.adminRejectUserPayment(uname, '') : null;
+                    if (latestAdminData?.users?.[uname]) {
+                        latestAdminData.users[uname].activated = false;
+                        latestAdminData.users[uname].activationStatus = 'rejected';
+                        latestAdminData.users[uname].rejectionMessage = defaultRejectMsg;
+                    }
+                    if (res?.ok && Array.isArray(latestAdminData?.withdrawals)) {
+                        latestAdminData.withdrawals.forEach((w) => {
+                            if (!w || w.username !== uname) return;
+                            const t = String(w.type || '').toLowerCase();
+                            if (t.includes('bonus') || t.includes('referral')) return;
+                            const s = String(w.status || '').toLowerCase();
+                            if (!s.includes('approved') && !s.includes('receipt') && !s.includes('activated') && !s.includes('rejected')) {
+                                w.status = '❌ Rejected (Invalid UTR)';
+                            }
+                        });
+                        lastUtrsSig = '';
+                    }
                     lastRosterSig = '';
                     renderAdminDashboard();
+                    reportAdminActionResult(res, `✕ Payment Rejected for @${uname}`);
+                } finally {
+                    if (btn.isConnected) btn.disabled = false;
                 }
-                showAdminToast(`✕ Payment Rejected for @${uname}`);
-                void getFbStoreFast().then((fb) => fb && typeof fb.adminRejectUserPayment === 'function' && fb.adminRejectUserPayment(uname, ''));
             });
         });
 
@@ -2024,19 +2100,26 @@ function initAdminPortal() {
         });
 
         panel.querySelectorAll('.drill-start-referred').forEach((btn) => {
-            btn.addEventListener('click', () => {
+            btn.addEventListener('click', async () => {
+                if (btn.disabled) return;
                 const targetU = btn.getAttribute('data-username');
                 if (!targetU) return;
-                if (latestAdminData?.users?.[targetU]) {
-                    latestAdminData.users[targetU].activated = true;
-                    latestAdminData.users[targetU].activationStatus = 'approved';
-                    latestAdminData.users[targetU].rejectionMessage = '';
+                btn.disabled = true;
+                try {
+                    const fb = await getFbStoreFast();
+                    const res = fb && typeof fb.adminApproveUserPanel === 'function' ? await fb.adminApproveUserPanel(targetU, '') : null;
+                    if (latestAdminData?.users?.[targetU]) {
+                        latestAdminData.users[targetU].activated = true;
+                        latestAdminData.users[targetU].activationStatus = 'approved';
+                        latestAdminData.users[targetU].rejectionMessage = '';
+                    }
                     lastReferralsSig = '';
                     lastRosterSig = '';
                     renderAdminDashboard();
+                    reportAdminActionResult(res, `✓ Approved & Started @${targetU}`);
+                } finally {
+                    if (btn.isConnected) btn.disabled = false;
                 }
-                showAdminToast(`✓ Approved & Started @${targetU}`);
-                void getFbStoreFast().then((fb) => fb && typeof fb.adminApproveUserPanel === 'function' && fb.adminApproveUserPanel(targetU, ''));
             });
         });
 
@@ -2319,50 +2402,63 @@ function initAdminPortal() {
         });
 
         tbody.querySelectorAll('.approve-utr-btn').forEach((btn) => {
-            btn.addEventListener('click', () => {
+            btn.addEventListener('click', async () => {
+                if (btn.disabled) return;
                 const wid = btn.getAttribute('data-id');
                 const uname = btn.getAttribute('data-user');
                 const isUp199 = btn.getAttribute('data-upgrade') === '1';
                 const targetItem = (latestAdminData?.withdrawals || []).find((x) => x.id === wid) || null;
                 const nextStatus = isUp199 ? '✓ Approved & Receipt Generated' : '✓ Approved & Activated';
-
-                if (targetItem) targetItem.status = nextStatus;
-                if (uname && latestAdminData?.users?.[uname]) {
-                    latestAdminData.users[uname].activated = true;
-                    latestAdminData.users[uname].activationStatus = 'approved';
-                    latestAdminData.users[uname].rejectionMessage = '';
+                btn.disabled = true;
+                try {
+                    const fb = await getFbStoreFast();
+                    const res = fb ? await fb.adminApproveUtr(wid, uname, targetItem) : null;
+                    if (targetItem) targetItem.status = nextStatus;
+                    if (uname && latestAdminData?.users?.[uname]) {
+                        latestAdminData.users[uname].activated = true;
+                        latestAdminData.users[uname].activationStatus = 'approved';
+                        latestAdminData.users[uname].rejectionMessage = '';
+                    }
+                    StorageManager.updateWithdrawalStatus(wid, nextStatus);
+                    lastUtrsSig = '';
+                    lastRosterSig = '';
+                    renderAdminDashboard();
+                    reportAdminActionResult(
+                        res,
+                        isUp199 ? `✓ ₹199 UTR Verified & Payment Receipt generated for @${uname}` : `✓ UTR Approved & Account Activated for @${uname}`
+                    );
+                } finally {
+                    if (btn.isConnected) btn.disabled = false;
                 }
-                StorageManager.updateWithdrawalStatus(wid, nextStatus);
-                lastUtrsSig = '';
-                lastRosterSig = '';
-                renderAdminDashboard();
-                showAdminToast(isUp199 ? `✓ ₹199 UTR Verified & Payment Receipt generated for @${uname}` : `✓ UTR Approved & Account Activated for @${uname}`);
-
-                void getFbStoreFast().then((fb) => fb && fb.adminApproveUtr(wid, uname, targetItem));
             });
         });
 
         tbody.querySelectorAll('.reject-utr-btn').forEach((btn) => {
-            btn.addEventListener('click', () => {
+            btn.addEventListener('click', async () => {
+                if (btn.disabled) return;
                 const wid = btn.getAttribute('data-id');
                 const uname = btn.getAttribute('data-user');
                 const targetItem = (latestAdminData?.withdrawals || []).find((x) => x.id === wid) || null;
                 const nextStatus = '❌ Rejected (Invalid UTR)';
                 const rejectMsg = 'ADMIN REJECTED YOUR PAYMENT. KINDLY PAY THE CHARGES AND RUN.';
-
-                if (targetItem) targetItem.status = nextStatus;
-                if (uname && latestAdminData?.users?.[uname]) {
-                    latestAdminData.users[uname].activated = false;
-                    latestAdminData.users[uname].activationStatus = 'rejected';
-                    latestAdminData.users[uname].rejectionMessage = rejectMsg;
+                btn.disabled = true;
+                try {
+                    const fb = await getFbStoreFast();
+                    const res = fb ? await fb.adminRejectUtr(wid, uname, targetItem) : null;
+                    if (targetItem) targetItem.status = nextStatus;
+                    if (uname && latestAdminData?.users?.[uname]) {
+                        latestAdminData.users[uname].activated = false;
+                        latestAdminData.users[uname].activationStatus = 'rejected';
+                        latestAdminData.users[uname].rejectionMessage = rejectMsg;
+                    }
+                    StorageManager.updateWithdrawalStatus(wid, nextStatus);
+                    lastUtrsSig = '';
+                    lastRosterSig = '';
+                    renderAdminDashboard();
+                    reportAdminActionResult(res, `✕ UTR Rejected — User @${uname} notified immediately`);
+                } finally {
+                    if (btn.isConnected) btn.disabled = false;
                 }
-                StorageManager.updateWithdrawalStatus(wid, nextStatus);
-                lastUtrsSig = '';
-                lastRosterSig = '';
-                renderAdminDashboard();
-                showAdminToast(`UTR marked rejected for @${uname}`);
-
-                void getFbStoreFast().then((fb) => fb && fb.adminRejectUtr(wid, uname, targetItem));
             });
         });
 
@@ -2645,17 +2741,24 @@ function initAdminPortal() {
 
         const sendReplyBtn = document.getElementById('modalSendReplyBtn');
         if (sendReplyBtn) {
-            sendReplyBtn.addEventListener('click', () => {
-                const note = readReplyNote();
-                if (latestAdminData?.users?.[username]) {
-                    latestAdminData.users[username].rejectionMessage = note;
+            sendReplyBtn.addEventListener('click', async () => {
+                if (sendReplyBtn.disabled) return;
+                sendReplyBtn.disabled = true;
+                try {
+                    const note = readReplyNote();
+                    const fb = await getFbStoreFast();
+                    const res = fb ? await fb.adminSendUserMessage(username, note) : null;
+                    if (latestAdminData?.users?.[username]) {
+                        latestAdminData.users[username].rejectionMessage = note;
+                    }
+                    const nextUser = latestAdminData?.users?.[username] || { ...userObj, rejectionMessage: note };
+                    lastRosterSig = '';
+                    renderAdminDashboard();
+                    inspectUserModal(username, nextUser, latestAdminData?.withdrawals, latestAdminData?.activityLogs);
+                    reportAdminActionResult(res, note ? `💬 Reply sent live to @${username}` : `Cleared reply note for @${username}`);
+                } finally {
+                    if (sendReplyBtn.isConnected) sendReplyBtn.disabled = false;
                 }
-                const nextUser = latestAdminData?.users?.[username] || { ...userObj, rejectionMessage: note };
-                lastRosterSig = '';
-                renderAdminDashboard();
-                inspectUserModal(username, nextUser, latestAdminData?.withdrawals, latestAdminData?.activityLogs);
-                showAdminToast(note ? `💬 Reply sent live to @${username}` : `Cleared reply note for @${username}`);
-                void getFbStoreFast().then((fb) => fb && fb.adminSendUserMessage(username, note));
             });
         }
 
@@ -2680,49 +2783,66 @@ function initAdminPortal() {
         });
 
         modalContent.querySelectorAll('.modal-approve-utr').forEach((btn) => {
-            btn.addEventListener('click', () => {
-                const wid = btn.getAttribute('data-id');
-                const note = readReplyNote();
-                const targetW = (latestAdminData?.withdrawals || []).find((x) => x.id === wid) || null;
-                const isUp199 = Boolean(targetW && (Number(targetW.amount) === 199 || String(targetW.type || '').includes('199')));
-                const nextUtrStatus = isUp199 ? '✓ Approved & Receipt Generated' : '✓ Approved & Activated';
-                StorageManager.updateWithdrawalStatus(wid, nextUtrStatus);
-                if (targetW) targetW.status = nextUtrStatus;
-                if (latestAdminData?.users?.[username]) {
-                    latestAdminData.users[username].activated = true;
-                    latestAdminData.users[username].activationStatus = 'approved';
-                    latestAdminData.users[username].rejectionMessage = note;
+            btn.addEventListener('click', async () => {
+                if (btn.disabled) return;
+                btn.disabled = true;
+                try {
+                    const wid = btn.getAttribute('data-id');
+                    const note = readReplyNote();
+                    const targetW = (latestAdminData?.withdrawals || []).find((x) => x.id === wid) || null;
+                    const isUp199 = Boolean(targetW && (Number(targetW.amount) === 199 || String(targetW.type || '').includes('199')));
+                    const nextUtrStatus = isUp199 ? '✓ Approved & Receipt Generated' : '✓ Approved & Activated';
+                    const fb = await getFbStoreFast();
+                    const res = fb ? await fb.adminApproveUtr(wid, username, targetW, note) : null;
+                    StorageManager.updateWithdrawalStatus(wid, nextUtrStatus);
+                    if (targetW) targetW.status = nextUtrStatus;
+                    if (latestAdminData?.users?.[username]) {
+                        latestAdminData.users[username].activated = true;
+                        latestAdminData.users[username].activationStatus = 'approved';
+                        latestAdminData.users[username].rejectionMessage = note;
+                    }
+                    lastUtrsSig = '';
+                    lastRosterSig = '';
+                    renderAdminDashboard();
+                    const updatedUser = latestAdminData?.users?.[username] || { ...userObj, activated: true, activationStatus: 'approved', rejectionMessage: note };
+                    inspectUserModal(username, updatedUser, latestAdminData?.withdrawals, latestAdminData?.activityLogs);
+                    reportAdminActionResult(
+                        res,
+                        isUp199 ? `✓ ₹199 UTR Verified & Receipt Issued for @${username}` : `✓ UTR Approved & Panel Started for @${username}`
+                    );
+                } finally {
+                    if (btn.isConnected) btn.disabled = false;
                 }
-                lastUtrsSig = '';
-                lastRosterSig = '';
-                renderAdminDashboard();
-                const updatedUser = latestAdminData?.users?.[username] || { ...userObj, activated: true, activationStatus: 'approved', rejectionMessage: note };
-                inspectUserModal(username, updatedUser, latestAdminData?.withdrawals, latestAdminData?.activityLogs);
-                showAdminToast(isUp199 ? `✓ ₹199 UTR Verified & Receipt Issued for @${username}` : `✓ UTR Approved & Panel Started for @${username}`);
-                void getFbStoreFast().then((fb) => fb && fb.adminApproveUtr(wid, username, targetW, note));
             });
         });
 
         modalContent.querySelectorAll('.modal-reject-utr').forEach((btn) => {
-            btn.addEventListener('click', () => {
-                const wid = btn.getAttribute('data-id');
-                const note = readReplyNote();
-                const rejectMsg = note || 'ADMIN REJECTED YOUR PAYMENT. KINDLY PAY THE CHARGES AND RUN.';
-                const targetW = (latestAdminData?.withdrawals || []).find((x) => x.id === wid) || null;
-                StorageManager.updateWithdrawalStatus(wid, '❌ Rejected (Invalid UTR)');
-                if (targetW) targetW.status = '❌ Rejected (Invalid UTR)';
-                if (latestAdminData?.users?.[username]) {
-                    latestAdminData.users[username].activated = false;
-                    latestAdminData.users[username].activationStatus = 'rejected';
-                    latestAdminData.users[username].rejectionMessage = rejectMsg;
+            btn.addEventListener('click', async () => {
+                if (btn.disabled) return;
+                btn.disabled = true;
+                try {
+                    const wid = btn.getAttribute('data-id');
+                    const note = readReplyNote();
+                    const rejectMsg = note || 'ADMIN REJECTED YOUR PAYMENT. KINDLY PAY THE CHARGES AND RUN.';
+                    const targetW = (latestAdminData?.withdrawals || []).find((x) => x.id === wid) || null;
+                    const fb = await getFbStoreFast();
+                    const res = fb ? await fb.adminRejectUtr(wid, username, targetW, note) : null;
+                    StorageManager.updateWithdrawalStatus(wid, '❌ Rejected (Invalid UTR)');
+                    if (targetW) targetW.status = '❌ Rejected (Invalid UTR)';
+                    if (latestAdminData?.users?.[username]) {
+                        latestAdminData.users[username].activated = false;
+                        latestAdminData.users[username].activationStatus = 'rejected';
+                        latestAdminData.users[username].rejectionMessage = rejectMsg;
+                    }
+                    lastUtrsSig = '';
+                    lastRosterSig = '';
+                    renderAdminDashboard();
+                    const updatedUser = latestAdminData?.users?.[username] || { ...userObj, activated: false, activationStatus: 'rejected', rejectionMessage: rejectMsg };
+                    inspectUserModal(username, updatedUser, latestAdminData?.withdrawals, latestAdminData?.activityLogs);
+                    reportAdminActionResult(res, `✕ Payment Rejected for @${username}`);
+                } finally {
+                    if (btn.isConnected) btn.disabled = false;
                 }
-                lastUtrsSig = '';
-                lastRosterSig = '';
-                renderAdminDashboard();
-                const updatedUser = latestAdminData?.users?.[username] || { ...userObj, activated: false, activationStatus: 'rejected', rejectionMessage: rejectMsg };
-                inspectUserModal(username, updatedUser, latestAdminData?.withdrawals, latestAdminData?.activityLogs);
-                showAdminToast(`✕ Payment Rejected for @${username}`);
-                void getFbStoreFast().then((fb) => fb && fb.adminRejectUtr(wid, username, targetW, note));
             });
         });
 
@@ -2745,38 +2865,77 @@ function initAdminPortal() {
 
         const approvePanelBtn = document.getElementById('modalApprovePanelBtn');
         if (approvePanelBtn) {
-            approvePanelBtn.addEventListener('click', () => {
-                const note = readReplyNote();
-                if (latestAdminData?.users?.[username]) {
-                    latestAdminData.users[username].activated = true;
-                    latestAdminData.users[username].activationStatus = 'approved';
-                    latestAdminData.users[username].rejectionMessage = note;
+            approvePanelBtn.addEventListener('click', async () => {
+                if (approvePanelBtn.disabled) return;
+                approvePanelBtn.disabled = true;
+                try {
+                    const note = readReplyNote();
+                    const fb = await getFbStoreFast();
+                    const updated = fb ? await fb.adminApproveUserPanel(username, note) : null;
+                    if (latestAdminData?.users?.[username]) {
+                        latestAdminData.users[username].activated = true;
+                        latestAdminData.users[username].activationStatus = 'approved';
+                        latestAdminData.users[username].rejectionMessage = note;
+                    }
+                    if (updated?.ok && Array.isArray(latestAdminData?.withdrawals)) {
+                        latestAdminData.withdrawals.forEach((w) => {
+                            if (!w || w.username !== username) return;
+                            const t = String(w.type || '').toLowerCase();
+                            if (t.includes('bonus') || t.includes('referral')) return;
+                            const s = String(w.status || '').toLowerCase();
+                            if (!s.includes('approved') && !s.includes('receipt') && !s.includes('activated') && !s.includes('rejected')) {
+                                const is199 = Number(w.amount) === 199 || t.includes('199') || t.includes('upgrade');
+                                w.status = is199 ? '✓ Approved & Receipt Generated' : '✓ Approved & Activated';
+                            }
+                        });
+                        lastUtrsSig = '';
+                    }
+                    const updatedUser = latestAdminData?.users?.[username] || { ...userObj, activated: true, activationStatus: 'approved', rejectionMessage: note };
+                    lastRosterSig = '';
+                    renderAdminDashboard();
+                    inspectUserModal(username, updatedUser, latestAdminData?.withdrawals, latestAdminData?.activityLogs);
+                    reportAdminActionResult(updated, `✓ Panel Approved & Transactions Started for @${username}`);
+                } finally {
+                    if (approvePanelBtn.isConnected) approvePanelBtn.disabled = false;
                 }
-                const updatedUser = latestAdminData?.users?.[username] || { ...userObj, activated: true, activationStatus: 'approved', rejectionMessage: note };
-                lastRosterSig = '';
-                renderAdminDashboard();
-                inspectUserModal(username, updatedUser, latestAdminData?.withdrawals, latestAdminData?.activityLogs);
-                showAdminToast(`✓ Panel Approved & Transactions Started for @${username}`);
-                void getFbStoreFast().then((fb) => fb && fb.adminApproveUserPanel(username, note));
             });
         }
 
         const rejectPaymentBtn = document.getElementById('modalRejectPaymentBtn');
         if (rejectPaymentBtn) {
-            rejectPaymentBtn.addEventListener('click', () => {
-                const note = readReplyNote();
-                const rejectMsg = note || 'ADMIN REJECTED YOUR PAYMENT. KINDLY PAY THE CHARGES AND RUN.';
-                if (latestAdminData?.users?.[username]) {
-                    latestAdminData.users[username].activated = false;
-                    latestAdminData.users[username].activationStatus = 'rejected';
-                    latestAdminData.users[username].rejectionMessage = rejectMsg;
+            rejectPaymentBtn.addEventListener('click', async () => {
+                if (rejectPaymentBtn.disabled) return;
+                rejectPaymentBtn.disabled = true;
+                try {
+                    const note = readReplyNote();
+                    const rejectMsg = note || 'ADMIN REJECTED YOUR PAYMENT. KINDLY PAY THE CHARGES AND RUN.';
+                    const fb = await getFbStoreFast();
+                    const updated = fb ? await fb.adminRejectUserPayment(username, note) : null;
+                    if (latestAdminData?.users?.[username]) {
+                        latestAdminData.users[username].activated = false;
+                        latestAdminData.users[username].activationStatus = 'rejected';
+                        latestAdminData.users[username].rejectionMessage = rejectMsg;
+                    }
+                    if (updated?.ok && Array.isArray(latestAdminData?.withdrawals)) {
+                        latestAdminData.withdrawals.forEach((w) => {
+                            if (!w || w.username !== username) return;
+                            const t = String(w.type || '').toLowerCase();
+                            if (t.includes('bonus') || t.includes('referral')) return;
+                            const s = String(w.status || '').toLowerCase();
+                            if (!s.includes('approved') && !s.includes('receipt') && !s.includes('activated') && !s.includes('rejected')) {
+                                w.status = '❌ Rejected (Invalid UTR)';
+                            }
+                        });
+                        lastUtrsSig = '';
+                    }
+                    const updatedUser = latestAdminData?.users?.[username] || { ...userObj, activated: false, activationStatus: 'rejected', rejectionMessage: rejectMsg };
+                    lastRosterSig = '';
+                    renderAdminDashboard();
+                    inspectUserModal(username, updatedUser, latestAdminData?.withdrawals, latestAdminData?.activityLogs);
+                    reportAdminActionResult(updated, `✕ Payment Rejected — User notified to pay charges for @${username}`);
+                } finally {
+                    if (rejectPaymentBtn.isConnected) rejectPaymentBtn.disabled = false;
                 }
-                const updatedUser = latestAdminData?.users?.[username] || { ...userObj, activated: false, activationStatus: 'rejected', rejectionMessage: rejectMsg };
-                lastRosterSig = '';
-                renderAdminDashboard();
-                inspectUserModal(username, updatedUser, latestAdminData?.withdrawals, latestAdminData?.activityLogs);
-                showAdminToast(`✕ Payment Rejected — User notified to pay charges for @${username}`);
-                void getFbStoreFast().then((fb) => fb && fb.adminRejectUserPayment(username, note));
             });
         }
 

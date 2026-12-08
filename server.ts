@@ -1009,7 +1009,11 @@ async function startServer() {
 
     const { utrId, username, utrRecord, message } = req.body || {};
     const customMsg = String(message || '').trim().slice(0, 300);
-    let utrItem = db.utrs.find((u) => u.id === utrId || u.utr === utrId);
+    const utrCodeHint = String(utrRecord?.utr || '').trim();
+    const matchesTarget = (u: UtrRecord) =>
+      u.id === utrId || u.utr === utrId || (utrCodeHint && u.utr === utrCodeHint);
+
+    let utrItem = db.utrs.find(matchesTarget);
     if (!utrItem && utrRecord && utrRecord.id) {
       utrItem = {
         id: String(utrRecord.id),
@@ -1033,6 +1037,12 @@ async function startServer() {
         (utrRecord && (Number(utrRecord.amount) === 199 || String(utrRecord.type || '').includes('199')))
     );
     const nextStatus = isUpgrade199 ? '✓ Approved & Receipt Generated' : '✓ Approved & Activated';
+    db.utrs.forEach((u) => {
+      if (matchesTarget(u)) {
+        const uIs199 = Number(u.amount) === 199 || String(u.type || '').includes('199') || String(u.type || '').toLowerCase().includes('upgrade');
+        u.status = uIs199 ? '✓ Approved & Receipt Generated' : '✓ Approved & Activated';
+      }
+    });
     if (utrItem) {
       utrItem.status = nextStatus;
     }
@@ -1049,7 +1059,7 @@ async function startServer() {
     saveDatabase(db);
     broadcastServerEvent('admin_approve_utr', { username: targetUser, utrId });
 
-    return res.json({ success: true, message: 'UTR Approved and user account activated!' });
+    return res.json({ success: true, message: 'UTR Approved and user account activated!', user: targetUser ? db.users[targetUser] : null });
   });
 
   app.post('/api/admin/utr/reject', (req: Request, res: Response) => {
@@ -1059,7 +1069,11 @@ async function startServer() {
 
     const { utrId, username, utrRecord, message } = req.body || {};
     const rejectMsg = String(message || '').trim().slice(0, 300) || 'ADMIN REJECTED YOUR PAYMENT. KINDLY PAY THE CHARGES AND RUN.';
-    let utrItem = db.utrs.find((u) => u.id === utrId || u.utr === utrId);
+    const utrCodeHint = String(utrRecord?.utr || '').trim();
+    const matchesTarget = (u: UtrRecord) =>
+      u.id === utrId || u.utr === utrId || (utrCodeHint && u.utr === utrCodeHint);
+
+    let utrItem = db.utrs.find(matchesTarget);
     if (!utrItem && utrRecord && utrRecord.id) {
       utrItem = {
         id: String(utrRecord.id),
@@ -1077,6 +1091,11 @@ async function startServer() {
       };
       db.utrs.unshift(utrItem);
     }
+    db.utrs.forEach((u) => {
+      if (matchesTarget(u)) {
+        u.status = '❌ Rejected (Invalid UTR)';
+      }
+    });
     if (utrItem) {
       utrItem.status = '❌ Rejected (Invalid UTR)';
     }
@@ -1092,8 +1111,26 @@ async function startServer() {
     saveDatabase(db);
     broadcastServerEvent('admin_reject_utr', { username: targetUser, utrId });
 
-    return res.json({ success: true, message: 'UTR marked as rejected.' });
+    return res.json({ success: true, message: 'UTR marked as rejected.', user: targetUser ? db.users[targetUser] : null });
   });
+
+  const syncUserPendingUtrsInDb = (uname: string, approve: boolean) => {
+    db.utrs.forEach((u) => {
+      if (!u || u.username !== uname) return;
+      const t = String(u.type || '').toLowerCase();
+      if (t.includes('bonus') || t.includes('referral')) return;
+      const s = String(u.status || '').toLowerCase();
+      const isPending = !s.includes('approved') && !s.includes('receipt') && !s.includes('activated') && !s.includes('rejected');
+      if (isPending) {
+        if (approve) {
+          const is199 = Number(u.amount) === 199 || t.includes('199') || t.includes('upgrade');
+          u.status = is199 ? '✓ Approved & Receipt Generated' : '✓ Approved & Activated';
+        } else {
+          u.status = '❌ Rejected (Invalid UTR)';
+        }
+      }
+    });
+  };
 
   app.post('/api/admin/approve-user', (req: Request, res: Response) => {
     if (!isAdminTokenValid(req)) {
@@ -1108,6 +1145,7 @@ async function startServer() {
     userObj.activated = true;
     userObj.activationStatus = 'approved';
     userObj.rejectionMessage = String(message || '').trim().slice(0, 300);
+    syncUserPendingUtrsInDb(uname, true);
     pushActivityLog(uname, 'activation', `Admin approved panel for @${uname}`, 'activation', 'success');
     saveDatabase(db);
     broadcastServerEvent('admin_approve_user', { username: uname });
@@ -1128,6 +1166,7 @@ async function startServer() {
     userObj.activated = false;
     userObj.activationStatus = 'rejected';
     userObj.rejectionMessage = msg;
+    syncUserPendingUtrsInDb(uname, false);
     pushActivityLog(uname, 'withdrawal', `Admin rejected payment for @${uname}`, 'security', 'warning');
     saveDatabase(db);
     broadcastServerEvent('admin_reject_user', { username: uname });
@@ -1167,6 +1206,7 @@ async function startServer() {
     db.users[uname].activated = next;
     db.users[uname].activationStatus = next ? 'approved' : 'rejected';
     db.users[uname].rejectionMessage = next ? '' : 'ADMIN REJECTED YOUR PAYMENT. KINDLY PAY THE CHARGES AND RUN.';
+    syncUserPendingUtrsInDb(uname, next);
     pushActivityLog(
       uname,
       'activation',

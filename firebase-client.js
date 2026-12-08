@@ -255,6 +255,7 @@ let backendDetectPromise = null;
 let backendAvailable = null;
 let sseSource = null;
 let sseErrorCount = 0;
+let lastExpressAdminEventAt = 0;
 const sseListeners = new Set();
 
 function closeServerSse() {
@@ -317,6 +318,9 @@ function ensureServerSseConnected() {
       try {
         detail = evt && evt.data ? JSON.parse(evt.data) : detail;
       } catch {}
+      if (String(detail?.type || '').startsWith('admin_')) {
+        lastExpressAdminEventAt = Date.now();
+      }
       sseListeners.forEach((fn) => {
         try {
           fn(detail);
@@ -403,6 +407,27 @@ function emitSyncStatus(next) {
 // --------------------------------------------
 let firestoreRuntimePromise = null;
 let firestoreContext = null; // { db, fs, app }
+let fsQuotaUntil = 0;
+
+function isFirestoreQuotaError(error) {
+  const code = String(error?.code || '').toLowerCase();
+  const msg = String(error?.message || error || '').toLowerCase();
+  return code === 'resource-exhausted' || msg.includes('quota') || msg.includes('resource-exhausted');
+}
+
+function markFirestoreQuotaError(error) {
+  if (isFirestoreQuotaError(error)) {
+    fsQuotaUntil = Date.now() + 60000;
+    emitSyncStatus({
+      status: 'reconnecting',
+      label: 'Firestore Quota Reached — Express / RTDB Sync Active',
+      error: error?.message || 'Quota limit exceeded',
+      quotaExceeded: true,
+    });
+    return true;
+  }
+  return false;
+}
 
 function isFirestorePermissionError(error) {
   const code = String(error?.code || '').toLowerCase();
@@ -427,18 +452,27 @@ function buildFirestoreErrorInfo(error, operationType, path) {
 }
 
 function handleFirestoreError(error, operationType, path) {
+  if (markFirestoreQuotaError(error)) {
+    console.warn('Firestore quota warning on', path, error?.message || error);
+    return;
+  }
   const serialized = JSON.stringify(buildFirestoreErrorInfo(error, operationType, path));
   console.error('Firestore Error: ', serialized);
   throw new Error(serialized);
 }
 
 function handleSnapshotError(error, operationType, path, onRecoverableError) {
+  if (markFirestoreQuotaError(error)) {
+    console.warn(`Firestore quota reached on ${path}, backing off snapshot listeners:`, error?.message || error);
+    if (typeof onRecoverableError === 'function') onRecoverableError(error);
+    return;
+  }
   if (isFirestorePermissionError(error)) {
     const serialized = JSON.stringify(buildFirestoreErrorInfo(error, operationType, path));
     console.error('Firestore Error: ', serialized);
     emitSyncStatus({ status: 'offline', label: 'Firestore Permission Error (Local Cache Active)', error: serialized });
     if (typeof onRecoverableError === 'function') onRecoverableError(error);
-    throw new Error(serialized);
+    return;
   }
   console.warn(`Firestore snapshot stream interrupted on ${path}, switching to fallback sync:`, error?.message || error);
   emitSyncStatus({
@@ -524,6 +558,8 @@ async function getFirestoreContext() {
           deleteDoc,
           query,
           where,
+          orderBy,
+          limit,
           onSnapshot,
         } = fsMod;
 
@@ -560,6 +596,8 @@ async function getFirestoreContext() {
           deleteDoc,
           query,
           where,
+          orderBy,
+          limit,
           onSnapshot,
         };
 
@@ -894,16 +932,18 @@ async function fsUpsertUser(uname, patch) {
   const filteredPatch = sanitizeUserPatch(patch);
   if (Object.keys(filteredPatch).length === 0) return true;
 
-  // Fast-path: single RTT direct updateDoc (avoids blocking getDocFromServer before every write)
+  // Fast-path: single RTT direct updateDoc (0 reads!)
   try {
     await fs.updateDoc(targetRef, filteredPatch);
+    fsQuotaUntil = 0;
     return true;
   } catch (err) {
+    if (markFirestoreQuotaError(err)) return false;
     const code = String(err?.code || '').toLowerCase();
     const msg = String(err?.message || '').toLowerCase();
     const isNotFound = code === 'not-found' || msg.includes('no document to update') || msg.includes('not-found');
     if (!isNotFound) {
-      handleFirestoreError(err, OperationType.UPDATE, path);
+      console.error('Firestore fsUpsertUser update error:', path, err?.message || err);
       return false;
     }
   }
@@ -919,7 +959,9 @@ async function fsUpsertUser(uname, patch) {
       await fs.updateDoc(targetRef, filteredPatch);
       return true;
     }
-  } catch {}
+  } catch (err) {
+    if (markFirestoreQuotaError(err)) return false;
+  }
 
   const local = findLocalUser(cleanUname) || { username: cleanUname, docId };
   const fullDoc = buildValidFirestoreUser(local, patch);
@@ -927,7 +969,8 @@ async function fsUpsertUser(uname, patch) {
     await fs.setDoc(targetRef, fullDoc);
     return true;
   } catch (err) {
-    handleFirestoreError(err, OperationType.CREATE, path);
+    if (markFirestoreQuotaError(err)) return false;
+    console.error('Firestore fsUpsertUser setDoc error:', path, err?.message || err);
   }
   return false;
 }
@@ -1055,6 +1098,7 @@ const localOtps = new Map();
 const recentlyDeletedUsers = new Map();
 const recentlyUpdatedUtrs = new Map();
 const recentlyUpdatedUsers = new Map();
+const recentlySubmittedUtrs = new Map();
 const forceSyncListeners = new Set();
 let activeTargetMobile = '';
 
@@ -1555,6 +1599,9 @@ const store = {
     let fsUserState = null;
     let expressUserState = null;
     let fsLiveHealthy = false;
+    let fsServerConfirmed = false;
+    let lastFsUpdateAt = 0;
+    let lastExpressUpdateAt = 0;
     let lastEmittedFp = '';
     let lastForcedTickAt = 0;
 
@@ -1583,6 +1630,7 @@ const store = {
 
     const mergeAndEmitUser = () => {
       if (stopped) return;
+      const nowMs = Date.now();
       const localUser = findLocalUser(u);
       const candidates = [localUser, expressUserState, fsUserState].filter(Boolean);
       if (candidates.length === 0) return;
@@ -1609,30 +1657,29 @@ const store = {
         };
       }
 
-      const primaryRemote = fsUserState || expressUserState;
-      if (fsUserState && expressUserState) {
-        if (
-          (fsUserState.activationStatus === 'approved' && expressUserState.activationStatus === 'pending_approval') ||
-          (expressUserState.activationStatus === 'approved' && fsUserState.activationStatus === 'pending_approval')
-        ) {
-          const winner = fsUserState.activationStatus === 'approved' ? fsUserState : expressUserState;
-          merged.activated = true;
-          merged.activationStatus = 'approved';
-          merged.rejectionMessage = winner.rejectionMessage || fsUserState.rejectionMessage || expressUserState.rejectionMessage || '';
-        } else if (
-          (fsUserState.activationStatus === 'rejected' && expressUserState.activationStatus === 'pending_approval') ||
-          (expressUserState.activationStatus === 'rejected' && fsUserState.activationStatus === 'pending_approval')
-        ) {
-          const winner = fsUserState.activationStatus === 'rejected' ? fsUserState : expressUserState;
-          merged.activated = false;
-          merged.activationStatus = 'rejected';
-          merged.rejectionMessage = winner.rejectionMessage || fsUserState.rejectionMessage || expressUserState.rejectionMessage || '';
+      const localGuard = recentlyUpdatedUsers.get(u);
+      if (localGuard && localGuard.exp > nowMs) {
+        merged.activated = Boolean(localGuard.activated);
+        merged.activationStatus = localGuard.activationStatus;
+        merged.rejectionMessage = localGuard.rejectionMessage ?? '';
+      } else if (fsUserState && expressUserState) {
+        const fsStat = fsUserState.activationStatus || (fsUserState.activated ? 'approved' : 'not_submitted');
+        const exStat = expressUserState.activationStatus || (expressUserState.activated ? 'approved' : 'not_submitted');
+        let winner = null;
+        if ((fsStat === 'approved' || fsStat === 'rejected') && exStat === 'pending_approval') {
+          winner = fsUserState;
+        } else if ((exStat === 'approved' || exStat === 'rejected') && fsStat === 'pending_approval') {
+          winner = expressUserState;
+        } else if (fsQuotaUntil > nowMs || lastExpressAdminEventAt > lastFsUpdateAt) {
+          winner = expressUserState;
         } else {
-          merged.activated = Boolean(primaryRemote.activated);
-          merged.activationStatus = primaryRemote.activationStatus || (primaryRemote.activated ? 'approved' : 'not_submitted');
-          merged.rejectionMessage = primaryRemote.rejectionMessage ?? fsUserState.rejectionMessage ?? expressUserState.rejectionMessage ?? '';
+          winner = fsUserState;
         }
-      } else if (primaryRemote) {
+        merged.activated = Boolean(winner.activated);
+        merged.activationStatus = winner.activationStatus || (winner.activated ? 'approved' : 'not_submitted');
+        merged.rejectionMessage = winner.rejectionMessage ?? fsUserState.rejectionMessage ?? expressUserState.rejectionMessage ?? '';
+      } else if (fsUserState || expressUserState) {
+        const primaryRemote = (fsQuotaUntil > nowMs && expressUserState) ? expressUserState : (fsUserState || expressUserState);
         merged.activated = Boolean(primaryRemote.activated);
         merged.activationStatus = primaryRemote.activationStatus || (primaryRemote.activated ? 'approved' : 'not_submitted');
         merged.rejectionMessage = primaryRemote.rejectionMessage || '';
@@ -1668,7 +1715,6 @@ const store = {
 
     let fsCtxRef = null;
     let boundDocId = toDocId(u);
-    let fallbackQueried = false;
 
     const attachDocSnapshot = (ctx, targetDocId) => {
       if (stopped || !ctx) return;
@@ -1683,12 +1729,17 @@ const store = {
         docRef,
         (snap) => {
           if (stopped) return;
-          fsLiveHealthy = true;
+          const fromCache = Boolean(snap?.metadata?.fromCache);
+          fsLiveHealthy = !fromCache;
+          if (!fromCache) {
+            fsServerConfirmed = true;
+            fsQuotaUntil = 0;
+          }
           if (snap.exists()) {
             fsUserState = snap.data();
+            lastFsUpdateAt = Date.now();
             mergeAndEmitUser();
-          } else if (!fallbackQueried) {
-            fallbackQueried = true;
+          } else if (!fromCache) {
             void fetchFsUserByUsername(ctx);
           }
         },
@@ -1700,35 +1751,49 @@ const store = {
     };
 
     const fetchFsUserByUsername = async (ctx) => {
-      if (stopped || !ctx || !u || u === 'demo') return;
+      if (stopped || !ctx || !u || u === 'demo' || fsQuotaUntil > Date.now()) return;
       try {
-        const qs = await ctx.fs.getDocs(
+        const qs = await getDocsServerFirst(
+          ctx,
           ctx.fs.query(ctx.fs.collection(ctx.db, COLLECTIONS.users), ctx.fs.where('username', '==', u))
         );
         if (!stopped && qs && !qs.empty) {
           const foundDoc = qs.docs[0];
           fsUserState = foundDoc.data();
+          fsServerConfirmed = true;
+          fsLiveHealthy = true;
+          lastFsUpdateAt = Date.now();
           if (foundDoc.id && foundDoc.id !== boundDocId) {
             attachDocSnapshot(ctx, foundDoc.id);
           }
           mergeAndEmitUser();
         }
-      } catch {}
+      } catch (err) {
+        markFirestoreQuotaError(err);
+      }
     };
 
     const fetchFsUserOnce = async () => {
+      if (fsQuotaUntil > Date.now()) return fsCtxRef;
       const ctx = fsCtxRef || (await getFirestoreContext());
       if (stopped || !ctx || !u || u === 'demo') return null;
       fsCtxRef = ctx;
       try {
         const snap = await getDocServerFirst(ctx, ctx.fs.doc(ctx.db, COLLECTIONS.users, boundDocId));
-        if (!stopped && snap && snap.exists()) {
-          fsUserState = snap.data();
-          mergeAndEmitUser();
-          return ctx;
+        if (!stopped && snap) {
+          fsServerConfirmed = true;
+          fsQuotaUntil = 0;
+          if (snap.exists()) {
+            fsUserState = snap.data();
+            lastFsUpdateAt = Date.now();
+            mergeAndEmitUser();
+            return ctx;
+          }
         }
         await fetchFsUserByUsername(ctx);
-      } catch {}
+      } catch (err) {
+        markFirestoreQuotaError(err);
+      }
       return ctx;
     };
 
@@ -1737,8 +1802,9 @@ const store = {
       if (stopped) return;
       if (ctx && u && u !== 'demo') {
         fsCtxRef = ctx;
-        // Attach real-time onSnapshot IMMEDIATELY (zero blocking round-trip first)
         attachDocSnapshot(ctx, boundDocId);
+        // Perform 1 immediate server read so cached persistence never delays Admin decisions
+        void fetchFsUserOnce();
       }
 
       const cfg = getActiveCloudConfig();
@@ -1748,6 +1814,7 @@ const store = {
         const res = await apiJson(`/api/users/profile/${encodeURIComponent(u)}`);
         if (!stopped && res.ok && res.data?.success && res.data.user) {
           expressUserState = res.data.user;
+          lastExpressUpdateAt = Date.now();
           mergeAndEmitUser();
         }
       };
@@ -1757,6 +1824,9 @@ const store = {
         void fetchExpressProfile();
         sseHandler = (detail) => {
           if (!detail?.username || detail.username === u) {
+            if (String(detail?.type || '').startsWith('admin_')) {
+              lastExpressAdminEventAt = Date.now();
+            }
             void fetchExpressProfile();
           }
         };
@@ -1767,7 +1837,7 @@ const store = {
         if (stopped) return;
         if (!force && typeof document !== 'undefined' && document.hidden) return;
         const now = Date.now();
-        if (force && now - lastForcedTickAt < 1500) return;
+        if (force && now - lastForcedTickAt < 1200) return;
         if (force) lastForcedTickAt = now;
 
         const activeCfg = getActiveCloudConfig();
@@ -1775,12 +1845,13 @@ const store = {
           const r = await rtdbFetch(`users/${encodeURIComponent(toDocId(u))}`, 'GET');
           if (!stopped && r.ok && r.data) {
             expressUserState = r.data;
+            lastExpressUpdateAt = Date.now();
             mergeAndEmitUser();
           }
-        } else if (force || !fsLiveHealthy) {
+        } else if (fsQuotaUntil <= now && (force || !fsLiveHealthy || !fsServerConfirmed)) {
           await fetchFsUserOnce();
         }
-        if (backendAvailable === true && (force || !sseSource)) {
+        if (backendAvailable === true && (force || !sseSource || fsQuotaUntil > now)) {
           await fetchExpressProfile();
         }
       };
@@ -1788,13 +1859,19 @@ const store = {
       if (cfg.mode === 'rtdb' && cfg.rtdbUrl) {
         void tick(true);
       }
-      // Low-overhead heartbeat: onSnapshot handles instant pushes (<200ms); polling only runs as fallback
       let pollTickCount = 0;
       pollTimer = setInterval(() => {
         pollTickCount += 1;
         const isRtdb = getActiveCloudConfig().mode === 'rtdb';
-        if (isRtdb || !fsLiveHealthy || pollTickCount % 8 === 0) {
+        const curLocal = findLocalUser(u);
+        const isPending = curLocal?.activationStatus === 'pending_approval';
+        if (isRtdb || !fsLiveHealthy || !fsServerConfirmed) {
           void tick(false);
+        } else if (isPending && pollTickCount % 3 === 0) {
+          // Single-doc fallback reconciliation every ~9s only while actively waiting on pending approval
+          void tick(true);
+        } else if (backendAvailable === true && (!sseSource || fsQuotaUntil > Date.now())) {
+          void fetchExpressProfile();
         }
       }, 3000);
 
@@ -1837,33 +1914,62 @@ const store = {
     let fsUtrs = null;
     let expressUtrs = null;
     let fsLiveHealthy = false;
+    let fsServerConfirmed = false;
+    let lastFsUtrsAt = 0;
     let lastEmittedFp = '';
     let lastForcedTickAt = 0;
 
-    const statusScore = (s) => {
+    const isPendingStr = (s) => {
       const str = String(s || '').toLowerCase();
-      if (str.includes('approved') || str.includes('receipt') || str.includes('activated')) return 3;
-      if (str.includes('rejected')) return 2;
-      return 1;
+      return !str.includes('approved') && !str.includes('receipt') && !str.includes('activated') && !str.includes('rejected');
     };
 
     const mergeAndEmitUtrs = () => {
       if (stopped) return;
+      const nowMs = Date.now();
       const byId = new Map();
-      const applyList = (arr) => {
-        (Array.isArray(arr) ? arr : []).forEach((w) => {
+      const localMine = getLocalUtrs().filter((w) => w && w.username === u);
+
+      if (!Array.isArray(fsUtrs) && !Array.isArray(expressUtrs)) {
+        localMine.forEach((w) => {
+          if (w && w.id) byId.set(w.id, w);
+        });
+      } else {
+        const fsWinsByDefault = fsQuotaUntil <= nowMs && lastExpressAdminEventAt <= lastFsUtrsAt;
+        const primary = fsWinsByDefault ? fsUtrs : expressUtrs;
+        const secondary = fsWinsByDefault ? expressUtrs : fsUtrs;
+
+        (Array.isArray(secondary) ? secondary : []).forEach((w) => {
+          if (w && w.id) byId.set(w.id, w);
+        });
+        (Array.isArray(primary) ? primary : []).forEach((w) => {
           if (!w || !w.id) return;
           const prev = byId.get(w.id);
-          if (!prev || statusScore(w.status) >= statusScore(prev.status)) {
+          // Do not let a stale pending status in primary overwrite a finalized status in secondary
+          if (prev && isPendingStr(w.status) && !isPendingStr(prev.status)) {
+            byId.set(w.id, { ...w, status: prev.status });
+          } else {
             byId.set(w.id, { ...(prev || {}), ...w });
           }
         });
-      };
-      applyList(getLocalUtrs().filter((w) => w && w.username === u));
-      applyList(expressUtrs);
-      applyList(fsUtrs);
 
-      const items = Array.from(byId.values());
+        // Preserve newly submitted local UTRs for a few seconds until remote snapshot echoes them
+        localMine.forEach((w) => {
+          if (!w || !w.id) return;
+          const subGuard = recentlySubmittedUtrs.get(w.id);
+          if (!byId.has(w.id) && subGuard && subGuard.exp > nowMs) {
+            byId.set(w.id, w);
+          }
+        });
+      }
+
+      const items = Array.from(byId.values()).map((w) => {
+        const guard = recentlyUpdatedUtrs.get(w.id);
+        if (guard && guard.exp > nowMs) {
+          return { ...w, status: guard.status };
+        }
+        return w;
+      });
       items.sort((a, b) => new Date(b.timestamp || 0).getTime() - new Date(a.timestamp || 0).getTime());
 
       const fp = items.map((w) => `${w.id}:${w.status}:${w.utr || ''}:${w.amount || ''}`).join(';');
@@ -1886,6 +1992,7 @@ const store = {
     let fsCtxRef = null;
 
     const fetchFsUtrsOnce = async () => {
+      if (fsQuotaUntil > Date.now()) return fsCtxRef;
       const ctx = fsCtxRef || (await getFirestoreContext());
       if (stopped || !ctx || !u || u === 'demo') return null;
       fsCtxRef = ctx;
@@ -1893,10 +2000,15 @@ const store = {
         const q = ctx.fs.query(ctx.fs.collection(ctx.db, COLLECTIONS.utrs), ctx.fs.where('username', '==', u));
         const qs = await getDocsServerFirst(ctx, q);
         if (!stopped && qs) {
+          fsServerConfirmed = true;
+          fsQuotaUntil = 0;
           fsUtrs = qs.docs.map((d) => d.data()).filter(Boolean);
+          lastFsUtrsAt = Date.now();
           mergeAndEmitUtrs();
         }
-      } catch {}
+      } catch (err) {
+        markFirestoreQuotaError(err);
+      }
       return ctx;
     };
 
@@ -1909,8 +2021,14 @@ const store = {
         q,
         (qs) => {
           if (stopped) return;
-          fsLiveHealthy = true;
+          const fromCache = Boolean(qs?.metadata?.fromCache);
+          fsLiveHealthy = !fromCache;
+          if (!fromCache) {
+            fsServerConfirmed = true;
+            fsQuotaUntil = 0;
+          }
           fsUtrs = qs.docs.map((d) => d.data()).filter(Boolean);
+          lastFsUtrsAt = Date.now();
           mergeAndEmitUtrs();
         },
         (error) => {
@@ -1918,6 +2036,7 @@ const store = {
           handleSnapshotError(error, OperationType.LIST, COLLECTIONS.utrs);
         }
       );
+      void fetchFsUtrsOnce();
       return ctx;
     };
 
@@ -1940,6 +2059,9 @@ const store = {
         void fetchExpressUtrs();
         sseHandler = (detail) => {
           if (!detail?.username || detail.username === u) {
+            if (String(detail?.type || '').startsWith('admin_')) {
+              lastExpressAdminEventAt = Date.now();
+            }
             void fetchExpressUtrs();
           }
         };
@@ -1950,7 +2072,7 @@ const store = {
         if (stopped) return;
         if (!force && typeof document !== 'undefined' && document.hidden) return;
         const now = Date.now();
-        if (force && now - lastForcedTickAt < 1500) return;
+        if (force && now - lastForcedTickAt < 1200) return;
         if (force) lastForcedTickAt = now;
 
         const activeCfg = getActiveCloudConfig();
@@ -1960,10 +2082,10 @@ const store = {
             expressUtrs = Object.values(r.data).filter((w) => w && w.username === u);
             mergeAndEmitUtrs();
           }
-        } else if (force || !fsLiveHealthy) {
+        } else if (fsQuotaUntil <= now && (force || !fsLiveHealthy || !fsServerConfirmed)) {
           await fetchFsUtrsOnce();
         }
-        if (backendAvailable === true && (force || !sseSource)) {
+        if (backendAvailable === true && (force || !sseSource || fsQuotaUntil > now)) {
           await fetchExpressUtrs();
         }
       };
@@ -1975,8 +2097,13 @@ const store = {
       pollTimer = setInterval(() => {
         pollTickCount += 1;
         const isRtdb = getActiveCloudConfig().mode === 'rtdb';
-        if (isRtdb || !fsLiveHealthy || pollTickCount % 8 === 0) {
+        const hasPendingLocal = getLocalUtrs().some((w) => w && w.username === u && isPendingStr(w.status));
+        if (isRtdb || !fsLiveHealthy || !fsServerConfirmed) {
           void tick(false);
+        } else if (hasPendingLocal && pollTickCount % 3 === 0) {
+          void tick(true);
+        } else if (backendAvailable === true && (!sseSource || fsQuotaUntil > Date.now())) {
+          void fetchExpressUtrs();
         }
       }, 3000);
 
@@ -2301,6 +2428,7 @@ const store = {
     const isReferralWithdraw = actionType === 'referral_withdraw' || typeLower.includes('referral');
     const shouldSetPending = !isBonusWithdraw && !isReferralWithdraw;
 
+    recentlySubmittedUtrs.set(entry.id, { exp: Date.now() + 15000 });
     const utrs = getLocalUtrs();
     const existingIdx = utrs.findIndex((x) => x && x.id === entry.id);
     if (existingIdx >= 0) utrs[existingIdx] = entry;
@@ -2308,12 +2436,20 @@ const store = {
     saveLocalUtrs(utrs);
 
     const users = getLocalUsersMap();
-    if (shouldSetPending && users[uname]) {
-      users[uname].activated = false;
-      users[uname].activationStatus = 'pending_approval';
-      users[uname].rejectionMessage = '';
-      if (payload.activationCode) users[uname].activationCode = String(payload.activationCode).slice(0, 32);
-      saveLocalUsersMap(users);
+    if (shouldSetPending) {
+      recentlyUpdatedUsers.set(uname, {
+        activated: false,
+        activationStatus: 'pending_approval',
+        rejectionMessage: '',
+        exp: Date.now() + 10000,
+      });
+      if (users[uname]) {
+        users[uname].activated = false;
+        users[uname].activationStatus = 'pending_approval';
+        users[uname].rejectionMessage = '';
+        if (payload.activationCode) users[uname].activationCode = String(payload.activationCode).slice(0, 32);
+        saveLocalUsersMap(users);
+      }
     }
 
     const act = pushLocalActivity(
@@ -2633,16 +2769,15 @@ const store = {
     const cleanId = String(id || '').replace(/[\u200B-\u200D\uFEFF]/g, '').trim().toUpperCase();
     const cleanPass = String(password || '').replace(/[\u200B-\u200D\uFEFF]/g, '').trim();
 
-    // Instant zero-dependency admin credential verification (never blocks on AI Studio server)
     if (cleanId === 'PANNELMANAGER@9405' && (cleanPass === 'PANNEL@9405' || cleanPass.toUpperCase() === 'PANNEL@9405')) {
       let token = `standalone-admin-${Date.now()}`;
       let mode = 'standalone';
 
-      // Opportunistically exchange for an Express session token only if Express is already live
-      if (backendAvailable === true) {
+      const hasBackend = await isExpressBackendAvailable();
+      if (hasBackend) {
         const res = await apiJson('/api/admin/login', {
           method: 'POST',
-          timeoutMs: 1200,
+          timeoutMs: 1500,
           body: JSON.stringify({ id: cleanId, password: cleanPass }),
         });
         if (res.ok && res.data?.success && res.data.token) {
@@ -2673,6 +2808,7 @@ const store = {
     let fsDegraded = false;
     let fsAttached = false;
     let reconnectAttempt = 0;
+    let lastFsDashboardAt = 0;
 
     const fsState = {
       usersMap: null,
@@ -2685,13 +2821,6 @@ const store = {
       utrs: null,
       activityLogs: null,
       smsLogs: null,
-    };
-
-    const statusScore = (s) => {
-      const str = String(s || '').toLowerCase();
-      if (str.includes('approved') || str.includes('receipt') || str.includes('activated')) return 3;
-      if (str.includes('rejected')) return 2;
-      return 1;
     };
 
     const sortByTimeDesc = (arr) =>
@@ -2713,6 +2842,12 @@ const store = {
       for (const [delU, exp] of recentlyDeletedUsers.entries()) {
         if (exp <= nowMs) recentlyDeletedUsers.delete(delU);
       }
+      for (const [uKey, uGuard] of recentlyUpdatedUsers.entries()) {
+        if (!uGuard || uGuard.exp <= nowMs) recentlyUpdatedUsers.delete(uKey);
+      }
+      for (const [wKey, wGuard] of recentlyUpdatedUtrs.entries()) {
+        if (!wGuard || wGuard.exp <= nowMs) recentlyUpdatedUtrs.delete(wKey);
+      }
       const isRecentlyDeleted = (uname) => {
         const exp = recentlyDeletedUsers.get(uname);
         return Boolean(exp && exp > nowMs);
@@ -2721,8 +2856,6 @@ const store = {
       const fsHasUsersSnapshot = fsState.usersMap !== null;
       const mergedUsers = {};
 
-      // Use local cache for initial render or offline fallback; when Firestore has returned a live snapshot,
-      // exclude stale cached users that were deleted remotely unless very recently active in this session.
       Object.entries(getLocalUsersMap()).forEach(([uname, uObj]) => {
         if (!uObj || uname === 'demo' || isRecentlyDeleted(uname)) return;
         if (!fsHasUsersSnapshot || (fsState.usersMap && fsState.usersMap[uname])) {
@@ -2743,14 +2876,6 @@ const store = {
           const nextTxns = Array.isArray(uObj.transactions) ? uObj.transactions : [];
           const prevHist = Array.isArray(prev.loginHistory) ? prev.loginHistory : [];
           const nextHist = Array.isArray(uObj.loginHistory) ? uObj.loginHistory : [];
-          const prevTime = new Date(prev.lastLoginAt || prev.registeredAt || 0).getTime();
-          const nextTime = new Date(uObj.lastLoginAt || uObj.registeredAt || 0).getTime();
-          const preferNextStatus =
-            uObj.activationStatus === 'approved' ||
-            uObj.activationStatus === 'rejected' ||
-            (prev.activationStatus !== 'approved' && uObj.activationStatus === 'pending_approval') ||
-            nextTime >= prevTime;
-
           const useNextTxns = nextTxns.length >= prevTxns.length;
 
           mergedUsers[uname] = {
@@ -2765,29 +2890,39 @@ const store = {
             transactions: useNextTxns ? nextTxns : prevTxns,
             balance: useNextTxns ? safeNum(uObj.balance) : safeNum(prev.balance),
             commission: useNextTxns ? safeNum(uObj.commission) : safeNum(prev.commission),
-            activated: preferNextStatus ? Boolean(uObj.activated) : Boolean(prev.activated),
-            activationStatus: preferNextStatus
-              ? (uObj.activationStatus || (uObj.activated ? 'approved' : 'not_submitted'))
-              : (prev.activationStatus || (prev.activated ? 'approved' : 'not_submitted')),
-            rejectionMessage: preferNextStatus ? (uObj.rejectionMessage || '') : (prev.rejectionMessage || ''),
+            activated: Boolean(uObj.activated),
+            activationStatus: uObj.activationStatus || (uObj.activated ? 'approved' : 'not_submitted'),
+            rejectionMessage: uObj.rejectionMessage ?? prev.rejectionMessage ?? '',
           };
         });
       };
 
-      applyUsersMap(expressState.usersMap);
-      applyUsersMap(fsState.usersMap);
+      const fsDegradedOrQuota = fsDegraded || fsQuotaUntil > nowMs || lastExpressAdminEventAt > lastFsDashboardAt;
+      if (fsDegradedOrQuota && expressState.usersMap) {
+        applyUsersMap(fsState.usersMap);
+        applyUsersMap(expressState.usersMap);
+      } else {
+        applyUsersMap(expressState.usersMap);
+        applyUsersMap(fsState.usersMap);
+      }
 
-      const mergeById = (lists, preferStatus = false) => {
+      for (const [uname, guard] of recentlyUpdatedUsers.entries()) {
+        if (guard && guard.exp > nowMs && mergedUsers[uname]) {
+          mergedUsers[uname].activated = Boolean(guard.activated);
+          mergedUsers[uname].activationStatus = guard.activationStatus;
+          if (guard.rejectionMessage !== undefined) {
+            mergedUsers[uname].rejectionMessage = guard.rejectionMessage;
+          }
+        }
+      }
+
+      const mergeById = (lists) => {
         const byId = new Map();
         lists.forEach((arr) => {
           (Array.isArray(arr) ? arr : []).forEach((item) => {
             if (!item || !item.id) return;
             const prev = byId.get(item.id);
-            if (!prev) {
-              byId.set(item.id, item);
-            } else if (!preferStatus || statusScore(item.status) >= statusScore(prev.status)) {
-              byId.set(item.id, { ...prev, ...item });
-            }
+            byId.set(item.id, prev ? { ...prev, ...item } : item);
           });
         });
         return sortByTimeDesc(Array.from(byId.values()));
@@ -2797,20 +2932,25 @@ const store = {
       const fsHasUtrsSnapshot = fsState.utrs !== null;
       const fsHasSmsSnapshot = fsState.smsLogs !== null;
 
-      const utrs = mergeById([fsHasUtrsSnapshot ? [] : getLocalUtrs(), expressState.utrs, fsState.utrs], true)
+      const utrLists = fsDegradedOrQuota && expressState.utrs
+        ? [fsHasUtrsSnapshot ? [] : getLocalUtrs(), fsState.utrs, expressState.utrs]
+        : [fsHasUtrsSnapshot ? [] : getLocalUtrs(), expressState.utrs, fsState.utrs];
+
+      const utrs = mergeById(utrLists)
         .filter((w) => w && !isRecentlyDeleted(w.username))
         .map((w) => {
           const rec = recentlyUpdatedUtrs.get(w.id);
-          if (rec && rec.exp > nowMs && statusScore(rec.status) > statusScore(w.status)) {
+          if (rec && rec.exp > nowMs) {
             return { ...w, status: rec.status };
           }
           return w;
         });
-      const activityLogs = mergeById(
-        [fsHasLogsSnapshot ? [] : getLocalActivityLogs(), expressState.activityLogs, fsState.activityLogs],
-        false
-      );
-      const smsLogs = mergeById([fsHasSmsSnapshot ? [] : getLocalSmsLogs(), expressState.smsLogs, fsState.smsLogs], false);
+      const activityLogs = mergeById([
+        fsHasLogsSnapshot ? [] : getLocalActivityLogs(),
+        expressState.activityLogs,
+        fsState.activityLogs,
+      ]);
+      const smsLogs = mergeById([fsHasSmsSnapshot ? [] : getLocalSmsLogs(), expressState.smsLogs, fsState.smsLogs]);
 
       saveLocalUsersMap(mergedUsers);
       saveLocalUtrs(utrs);
@@ -2833,19 +2973,39 @@ const store = {
     localListeners.add(emitLocal);
     emitLocal();
 
+    const buildLogsQuery = (ctx, colName, maxDocs = 120) => {
+      try {
+        if (typeof ctx.fs.orderBy === 'function' && typeof ctx.fs.limit === 'function') {
+          return ctx.fs.query(ctx.fs.collection(ctx.db, colName), ctx.fs.orderBy('timestamp', 'desc'), ctx.fs.limit(maxDocs));
+        }
+      } catch {}
+      return ctx.fs.collection(ctx.db, colName);
+    };
+
     const pullFirestoreCollections = async (ctx, fromServer = false) => {
-      if (stopped || !ctx) return false;
+      if (stopped || !ctx || fsQuotaUntil > Date.now()) return false;
       const readDocs = fromServer && typeof ctx.fs.getDocsFromServer === 'function' ? ctx.fs.getDocsFromServer : ctx.fs.getDocs;
       try {
         const [uRes, utrRes, actRes, smsRes] = await Promise.allSettled([
           readDocs(ctx.fs.collection(ctx.db, COLLECTIONS.users)),
           readDocs(ctx.fs.collection(ctx.db, COLLECTIONS.utrs)),
-          readDocs(ctx.fs.collection(ctx.db, COLLECTIONS.activityLogs)),
-          readDocs(ctx.fs.collection(ctx.db, COLLECTIONS.smsLogs)),
+          readDocs(buildLogsQuery(ctx, COLLECTIONS.activityLogs, 120)),
+          readDocs(buildLogsQuery(ctx, COLLECTIONS.smsLogs, 120)),
         ]);
         if (stopped) return false;
 
         let anyOk = false;
+        let hitQuota = false;
+        [uRes, utrRes, actRes, smsRes].forEach((r) => {
+          if (r.status === 'rejected' && markFirestoreQuotaError(r.reason)) {
+            hitQuota = true;
+          }
+        });
+        if (hitQuota) {
+          fsDegraded = true;
+          return false;
+        }
+
         if (uRes.status === 'fulfilled') {
           anyOk = true;
           const nextMap = {};
@@ -2876,34 +3036,42 @@ const store = {
             label: 'Cloud Firestore Live Sync',
             lastSyncAt: Date.now(),
             error: '',
+            quotaExceeded: false,
           });
           mergeAndEmit();
         }
         return anyOk;
       } catch (err) {
-        emitSyncStatus({
-          status: 'reconnecting',
-          label: 'Reconnecting Cloud Sync...',
-          error: err?.message || String(err || ''),
-        });
+        if (!markFirestoreQuotaError(err)) {
+          emitSyncStatus({
+            status: 'reconnecting',
+            label: 'Reconnecting Cloud Sync...',
+            error: err?.message || String(err || ''),
+          });
+        }
         return false;
       }
     };
 
     const scheduleFirestoreReconnect = () => {
       if (stopped || retryFsTimer) return;
-      const delay = Math.min(10000, 2500 * Math.pow(1.5, reconnectAttempt));
+      const baseDelay = fsQuotaUntil > Date.now() ? 60000 : Math.min(15000, 3000 * Math.pow(1.5, reconnectAttempt));
       reconnectAttempt += 1;
       retryFsTimer = setTimeout(() => {
         retryFsTimer = null;
         if (!stopped) void setupFirestore(true);
-      }, delay);
+      }, baseDelay);
     };
 
     const setupFirestore = async (forceReattach = false) => {
       const cfg = getActiveCloudConfig();
       if (cfg.mode === 'rtdb' && cfg.rtdbUrl) {
-        emitSyncStatus({ status: 'rtdb', label: 'Firebase RTDB Cross-Device Sync', error: '' });
+        emitSyncStatus({ status: 'rtdb', label: 'Firebase RTDB Cross-Device Sync', error: '', quotaExceeded: false });
+        return null;
+      }
+      if (fsQuotaUntil > Date.now()) {
+        fsDegraded = true;
+        scheduleFirestoreReconnect();
         return null;
       }
       const ctx = await getFirestoreContext();
@@ -2917,24 +3085,24 @@ const store = {
       clearFsUnsubs();
       fsAttached = true;
 
-      // Eager hydration via getDocs so dashboard populates immediately (<1s) even before WebChannel finishes
-      void pullFirestoreCollections(ctx, false);
-
       const onStreamSuccess = () => {
         fsDegraded = false;
+        fsQuotaUntil = 0;
+        lastFsDashboardAt = Date.now();
         reconnectAttempt = 0;
         emitSyncStatus({
           status: 'connected',
           label: 'Cloud Firestore Live Sync',
           lastSyncAt: Date.now(),
           error: '',
+          quotaExceeded: false,
         });
       };
 
-      const onStreamError = () => {
+      const onStreamError = (err) => {
         fsDegraded = true;
+        markFirestoreQuotaError(err);
         clearFsUnsubs();
-        void pullFirestoreCollections(ctx, false);
         scheduleFirestoreReconnect();
       };
 
@@ -2973,7 +3141,7 @@ const store = {
 
       unsubs.push(
         ctx.fs.onSnapshot(
-          ctx.fs.collection(ctx.db, COLLECTIONS.activityLogs),
+          buildLogsQuery(ctx, COLLECTIONS.activityLogs, 120),
           (qs) => {
             if (stopped) return;
             fsState.activityLogs = sortByTimeDesc(qs.docs.map((d) => d.data()).filter(Boolean));
@@ -2986,7 +3154,7 @@ const store = {
 
       unsubs.push(
         ctx.fs.onSnapshot(
-          ctx.fs.collection(ctx.db, COLLECTIONS.smsLogs),
+          buildLogsQuery(ctx, COLLECTIONS.smsLogs, 120),
           (qs) => {
             if (stopped) return;
             fsState.smsLogs = sortByTimeDesc(qs.docs.map((d) => d.data()).filter(Boolean));
@@ -3031,7 +3199,7 @@ const store = {
         sseListeners.add(sseHandler);
       }
 
-      const tick = async () => {
+      const tick = async (force = false) => {
         if (stopped) return;
         const activeCfg = getActiveCloudConfig();
         if (activeCfg.mode === 'rtdb' && activeCfg.rtdbUrl) {
@@ -3041,44 +3209,50 @@ const store = {
             expressState.utrs = remote.utrs || [];
             expressState.activityLogs = remote.activityLogs || [];
             expressState.smsLogs = remote.smsLogs || [];
-            emitSyncStatus({ status: 'rtdb', label: 'Firebase RTDB Cross-Device Sync', lastSyncAt: Date.now(), error: '' });
+            emitSyncStatus({ status: 'rtdb', label: 'Firebase RTDB Cross-Device Sync', lastSyncAt: Date.now(), error: '', quotaExceeded: false });
             mergeAndEmit();
           }
           return;
         }
-        if (backendAvailable === true) {
+        if (backendAvailable === true && (force || !sseSource || fsDegraded || fsQuotaUntil > Date.now())) {
           await fetchExpressDashboard();
         }
-        if (activeCfg.mode === 'firestore' && (fsDegraded || !fsAttached || (typeof document === 'undefined' || !document.hidden))) {
+        if (activeCfg.mode === 'firestore' && fsQuotaUntil <= Date.now() && (force || fsDegraded || !fsAttached)) {
           const liveCtx = firestoreContext || (await getFirestoreContext());
           if (liveCtx) {
             if (!fsAttached) {
               void setupFirestore(true);
-            } else {
-              await pullFirestoreCollections(liveCtx, true);
+            } else if (force || fsDegraded) {
+              await pullFirestoreCollections(liveCtx, false);
             }
           }
         }
       };
 
       if (cfg.mode === 'rtdb' && cfg.rtdbUrl) {
-        void tick();
+        void tick(true);
       }
-      pollTimer = setInterval(() => void tick(), ctx && !fsDegraded ? 6000 : 3000);
+      pollTimer = setInterval(() => {
+        const activeCfg = getActiveCloudConfig();
+        if (activeCfg.mode === 'rtdb' || fsDegraded || !fsAttached || (backendAvailable === true && !sseSource)) {
+          void tick(false);
+        }
+      }, 4000);
 
       if (typeof window !== 'undefined') {
         onlineHandler = () => {
           if (stopped) return;
           reconnectAttempt = 0;
+          fsQuotaUntil = 0;
           void setupFirestore(true);
-          void tick();
+          void tick(true);
         };
         window.addEventListener('online', onlineHandler);
       }
       if (typeof document !== 'undefined') {
         visibilityHandler = () => {
           if (!stopped && !document.hidden) {
-            void tick();
+            void tick(false);
           }
         };
         document.addEventListener('visibilitychange', visibilityHandler);
@@ -3115,7 +3289,7 @@ const store = {
     if (cfg.mode === 'rtdb' && cfg.rtdbUrl) {
       const remote = await pullAllFromRtdbIfConfigured();
       if (remote) {
-        emitSyncStatus({ status: 'rtdb', label: 'Firebase RTDB Cross-Device Sync', lastSyncAt: Date.now(), error: '' });
+        emitSyncStatus({ status: 'rtdb', label: 'Firebase RTDB Cross-Device Sync', lastSyncAt: Date.now(), error: '', quotaExceeded: false });
         forceSyncListeners.forEach((fn) => {
           try {
             fn({
@@ -3137,24 +3311,75 @@ const store = {
       return { ok: false, mode: 'rtdb', usersCount: 0, utrsCount: 0 };
     }
 
-    const ctx = await getFirestoreContext();
+    const tryExpressFallback = async (quotaHit = false) => {
+      const hasBackend = await isExpressBackendAvailable();
+      const token = getStoredAdminToken();
+      if (hasBackend && token) {
+        const res = await apiJson('/api/admin/dashboard-data', {
+          headers: { 'x-admin-token': token },
+        });
+        if (res.ok && res.data?.success) {
+          const payload = {
+            usersMap: res.data.usersMap || {},
+            utrs: res.data.utrs || [],
+            activityLogs: res.data.activityLogs || [],
+            smsLogs: res.data.smsLogs || [],
+          };
+          saveLocalUsersMap(payload.usersMap);
+          saveLocalUtrs(payload.utrs);
+          saveLocalActivityLogs(payload.activityLogs);
+          saveLocalSmsLogs(payload.smsLogs);
+          forceSyncListeners.forEach((fn) => {
+            try { fn(payload); } catch {}
+          });
+          return {
+            ok: true,
+            mode: 'express',
+            quotaExceeded: quotaHit,
+            usersCount: Object.keys(payload.usersMap).length,
+            utrsCount: payload.utrs.length,
+            data: payload,
+          };
+        }
+      }
+      return null;
+    };
+
+    const ctx = fsQuotaUntil > Date.now() ? null : await getFirestoreContext();
     if (!ctx) {
-      emitSyncStatus({ status: 'offline', label: 'Offline (Local Browser Cache)', error: 'Firestore unreachable' });
+      const expRes = await tryExpressFallback(fsQuotaUntil > Date.now());
+      if (expRes) return expRes;
+      emitSyncStatus({
+        status: 'offline',
+        label: fsQuotaUntil > Date.now() ? 'Firestore Quota Reached (Local Cache Active)' : 'Offline (Local Browser Cache)',
+        error: fsQuotaUntil > Date.now() ? 'Firestore daily read quota exceeded' : 'Firestore unreachable',
+        quotaExceeded: fsQuotaUntil > Date.now(),
+      });
       return {
         ok: false,
         mode: 'local',
+        quotaExceeded: fsQuotaUntil > Date.now(),
         usersCount: Object.keys(getLocalUsersMap()).length,
         utrsCount: getLocalUtrs().length,
       };
     }
 
     const readServer = typeof ctx.fs.getDocsFromServer === 'function' ? ctx.fs.getDocsFromServer : ctx.fs.getDocs;
+    const logsQuery = (colName) => {
+      try {
+        if (typeof ctx.fs.orderBy === 'function' && typeof ctx.fs.limit === 'function') {
+          return ctx.fs.query(ctx.fs.collection(ctx.db, colName), ctx.fs.orderBy('timestamp', 'desc'), ctx.fs.limit(120));
+        }
+      } catch {}
+      return ctx.fs.collection(ctx.db, colName);
+    };
+
     try {
       const [uSnap, utrSnap, actSnap, smsSnap] = await Promise.all([
         readServer(ctx.fs.collection(ctx.db, COLLECTIONS.users)),
         readServer(ctx.fs.collection(ctx.db, COLLECTIONS.utrs)),
-        readServer(ctx.fs.collection(ctx.db, COLLECTIONS.activityLogs)),
-        readServer(ctx.fs.collection(ctx.db, COLLECTIONS.smsLogs)),
+        readServer(logsQuery(COLLECTIONS.activityLogs)),
+        readServer(logsQuery(COLLECTIONS.smsLogs)),
       ]);
       const usersMap = {};
       uSnap.forEach((d) => {
@@ -3170,7 +3395,8 @@ const store = {
       saveLocalUtrs(utrs);
       saveLocalActivityLogs(activityLogs);
       saveLocalSmsLogs(smsLogs);
-      emitSyncStatus({ status: 'connected', label: 'Cloud Firestore Live Sync', lastSyncAt: Date.now(), error: '' });
+      fsQuotaUntil = 0;
+      emitSyncStatus({ status: 'connected', label: 'Cloud Firestore Live Sync', lastSyncAt: Date.now(), error: '', quotaExceeded: false });
       const payload = { usersMap, utrs, activityLogs, smsLogs };
       forceSyncListeners.forEach((fn) => {
         try {
@@ -3181,15 +3407,22 @@ const store = {
       return {
         ok: true,
         mode: 'firestore',
+        quotaExceeded: false,
         usersCount: Object.keys(usersMap).length,
         utrsCount: utrs.length,
         data: payload,
       };
     } catch (err) {
-      emitSyncStatus({ status: 'reconnecting', label: 'Reconnecting Cloud Sync...', error: err?.message || String(err || '') });
+      const quotaHit = markFirestoreQuotaError(err);
+      const expRes = await tryExpressFallback(quotaHit);
+      if (expRes) return expRes;
+      if (!quotaHit) {
+        emitSyncStatus({ status: 'reconnecting', label: 'Reconnecting Cloud Sync...', error: err?.message || String(err || '') });
+      }
       return {
         ok: false,
         mode: 'local',
+        quotaExceeded: quotaHit,
         usersCount: Object.keys(getLocalUsersMap()).length,
         utrsCount: getLocalUtrs().length,
       };
@@ -3201,11 +3434,14 @@ const store = {
     let item = utrs.find((u) => u && (u.id === utrId || u.utr === utrId)) || itemHint || null;
 
     const fsCtx = await getFirestoreContext();
-    if (!item && fsCtx && utrId) {
+    const targetDocIdHint = sanitizeSafeId(String(item?.id || utrId || ''), 'WTH');
+    if ((!item || !uname) && fsCtx && targetDocIdHint) {
       try {
-        const snap = await getDocServerFirst(fsCtx, fsCtx.fs.doc(fsCtx.db, COLLECTIONS.utrs, utrId));
+        const snap = await fsCtx.fs.getDoc(fsCtx.fs.doc(fsCtx.db, COLLECTIONS.utrs, targetDocIdHint));
         if (snap && snap.exists()) item = snap.data();
-      } catch {}
+      } catch (err) {
+        markFirestoreQuotaError(err);
+      }
     }
 
     const resolvedUname = String(uname || item?.username || '').trim();
@@ -3220,14 +3456,22 @@ const store = {
 
     if (item) {
       item.status = nextStatus;
-      recentlyUpdatedUtrs.set(item.id || utrId, { status: nextStatus, exp: Date.now() + 8000 });
+      recentlyUpdatedUtrs.set(item.id || utrId, { status: nextStatus, exp: Date.now() + 15000 });
       const idx = utrs.findIndex((u) => u && (u.id === item.id || u.id === utrId));
       if (idx >= 0) utrs[idx] = { ...utrs[idx], status: nextStatus };
       else utrs.unshift({ ...item, status: nextStatus });
       saveLocalUtrs(utrs);
+    } else if (utrId) {
+      recentlyUpdatedUtrs.set(utrId, { status: nextStatus, exp: Date.now() + 15000 });
     }
 
     if (resolvedUname) {
+      recentlyUpdatedUsers.set(resolvedUname, {
+        activated: true,
+        activationStatus: 'approved',
+        rejectionMessage: noteMsg,
+        exp: Date.now() + 15000,
+      });
       const users = getLocalUsersMap();
       if (users[resolvedUname]) {
         users[resolvedUname].activated = true;
@@ -3251,6 +3495,13 @@ const store = {
 
     broadcastSyncEvent('admin_approve_utr');
 
+    let fsUtrOk = false;
+    let fsUserOk = false;
+    let expressOk = false;
+    let rtdbOk = false;
+    let quotaExceeded = fsQuotaUntil > Date.now();
+    let lastError = '';
+
     const tasks = [];
     if (fsCtx) {
       const targetDocId = sanitizeSafeId(String(item?.id || utrId || ''), 'WTH');
@@ -3261,21 +3512,27 @@ const store = {
             let updatedAny = false;
             if (targetDocId) {
               const utrRef = fsCtx.fs.doc(fsCtx.db, COLLECTIONS.utrs, targetDocId);
-              const existingUtr = await getDocServerFirst(fsCtx, utrRef);
-              if (existingUtr && existingUtr.exists()) {
+              try {
                 await fsCtx.fs.updateDoc(utrRef, { status: nextStatus });
                 updatedAny = true;
+                fsUtrOk = true;
+              } catch (err) {
+                if (markFirestoreQuotaError(err)) {
+                  quotaExceeded = true;
+                  lastError = err?.message || 'Quota exceeded';
+                  return;
+                }
               }
             }
-            if (utrNum) {
-              const qs = await getDocsServerFirst(
-                fsCtx,
+            if (!updatedAny && utrNum) {
+              const qs = await fsCtx.fs.getDocs(
                 fsCtx.fs.query(fsCtx.fs.collection(fsCtx.db, COLLECTIONS.utrs), fsCtx.fs.where('utr', '==', utrNum))
               );
               if (qs && !qs.empty) {
                 for (const d of qs.docs) {
                   await fsCtx.fs.updateDoc(d.ref, { status: nextStatus });
                   updatedAny = true;
+                  fsUtrOk = true;
                 }
               }
             }
@@ -3294,8 +3551,11 @@ const store = {
                 nextStatus
               );
               await fsCtx.fs.setDoc(utrRef, fullUtr);
+              fsUtrOk = true;
             }
           } catch (err) {
+            if (markFirestoreQuotaError(err)) quotaExceeded = true;
+            lastError = err?.message || String(err || '');
             console.error('Firestore adminApproveUtr UTR write warning:', err);
           }
         })()
@@ -3306,9 +3566,16 @@ const store = {
             activated: true,
             activationStatus: 'approved',
             rejectionMessage: noteMsg,
-          }).catch((err) => {
-            console.error('Firestore adminApproveUtr user activate error:', err);
           })
+            .then((ok) => {
+              fsUserOk = Boolean(ok);
+              if (fsQuotaUntil > Date.now()) quotaExceeded = true;
+            })
+            .catch((err) => {
+              if (markFirestoreQuotaError(err)) quotaExceeded = true;
+              lastError = err?.message || String(err || '');
+              console.error('Firestore adminApproveUtr user activate error:', err);
+            })
         );
       }
       if (act) tasks.push(fsCreateActivity(act).catch(() => {}));
@@ -3319,26 +3586,41 @@ const store = {
         method: 'POST',
         headers: { 'x-admin-token': getStoredAdminToken() },
         body: JSON.stringify({ utrId, username: resolvedUname, utrRecord: item, message: noteMsg }),
+      }).then((res) => {
+        if (res.ok && res.data?.success) expressOk = true;
+        else if (res.status === 401) lastError = lastError || 'Express auth expired — re-login Admin';
       })
     );
 
     const cfg = getActiveCloudConfig();
     if (cfg.mode === 'rtdb' && cfg.rtdbUrl) {
-      if (item?.id) tasks.push(rtdbFetch(`utrs/${encodeURIComponent(item.id)}`, 'PATCH', { status: nextStatus }));
+      if (item?.id) {
+        tasks.push(rtdbFetch(`utrs/${encodeURIComponent(item.id)}`, 'PATCH', { status: nextStatus }).then((r) => { if (r.ok) rtdbOk = true; }));
+      }
       if (resolvedUname) {
         tasks.push(
           rtdbFetch(`users/${encodeURIComponent(toDocId(resolvedUname))}`, 'PATCH', {
             activated: true,
             activationStatus: 'approved',
             rejectionMessage: noteMsg,
-          })
+          }).then((r) => { if (r.ok) rtdbOk = true; })
         );
       }
     }
 
     await Promise.allSettled(tasks);
     broadcastSyncEvent('admin_approve_utr');
-    return true;
+    const fsOk = fsUtrOk || fsUserOk;
+    return {
+      ok: fsOk || expressOk || rtdbOk,
+      fsOk,
+      fsUtrOk,
+      fsUserOk,
+      expressOk,
+      rtdbOk,
+      quotaExceeded,
+      error: lastError,
+    };
   },
 
   async adminRejectUtr(utrId, uname, itemHint = null, customMessage = '') {
@@ -3348,24 +3630,35 @@ const store = {
     const nextStatus = '❌ Rejected (Invalid UTR)';
 
     const fsCtx = await getFirestoreContext();
-    if (!item && fsCtx && utrId) {
+    const targetDocIdHint = sanitizeSafeId(String(item?.id || utrId || ''), 'WTH');
+    if ((!item || !uname) && fsCtx && targetDocIdHint) {
       try {
-        const snap = await getDocServerFirst(fsCtx, fsCtx.fs.doc(fsCtx.db, COLLECTIONS.utrs, utrId));
+        const snap = await fsCtx.fs.getDoc(fsCtx.fs.doc(fsCtx.db, COLLECTIONS.utrs, targetDocIdHint));
         if (snap && snap.exists()) item = snap.data();
-      } catch {}
+      } catch (err) {
+        markFirestoreQuotaError(err);
+      }
     }
 
     const resolvedUname = String(uname || item?.username || '').trim();
     if (item) {
       item.status = nextStatus;
-      recentlyUpdatedUtrs.set(item.id || utrId, { status: nextStatus, exp: Date.now() + 8000 });
+      recentlyUpdatedUtrs.set(item.id || utrId, { status: nextStatus, exp: Date.now() + 15000 });
       const idx = utrs.findIndex((u) => u && (u.id === item.id || u.id === utrId));
       if (idx >= 0) utrs[idx] = { ...utrs[idx], status: nextStatus };
       else utrs.unshift({ ...item, status: nextStatus });
       saveLocalUtrs(utrs);
+    } else if (utrId) {
+      recentlyUpdatedUtrs.set(utrId, { status: nextStatus, exp: Date.now() + 15000 });
     }
 
     if (resolvedUname) {
+      recentlyUpdatedUsers.set(resolvedUname, {
+        activated: false,
+        activationStatus: 'rejected',
+        rejectionMessage: rejectMsg,
+        exp: Date.now() + 15000,
+      });
       const users = getLocalUsersMap();
       if (users[resolvedUname]) {
         users[resolvedUname].activated = false;
@@ -3381,6 +3674,13 @@ const store = {
 
     broadcastSyncEvent('admin_reject_utr');
 
+    let fsUtrOk = false;
+    let fsUserOk = false;
+    let expressOk = false;
+    let rtdbOk = false;
+    let quotaExceeded = fsQuotaUntil > Date.now();
+    let lastError = '';
+
     const tasks = [];
     if (fsCtx) {
       const targetDocId = sanitizeSafeId(String(item?.id || utrId || ''), 'WTH');
@@ -3391,28 +3691,37 @@ const store = {
             let updatedAny = false;
             if (targetDocId) {
               const utrRef = fsCtx.fs.doc(fsCtx.db, COLLECTIONS.utrs, targetDocId);
-              const existingUtr = await getDocServerFirst(fsCtx, utrRef);
-              if (existingUtr && existingUtr.exists()) {
+              try {
                 await fsCtx.fs.updateDoc(utrRef, { status: nextStatus });
                 updatedAny = true;
+                fsUtrOk = true;
+              } catch (err) {
+                if (markFirestoreQuotaError(err)) {
+                  quotaExceeded = true;
+                  lastError = err?.message || 'Quota exceeded';
+                  return;
+                }
               }
             }
-            if (utrNum) {
-              const qs = await getDocsServerFirst(
-                fsCtx,
+            if (!updatedAny && utrNum) {
+              const qs = await fsCtx.fs.getDocs(
                 fsCtx.fs.query(fsCtx.fs.collection(fsCtx.db, COLLECTIONS.utrs), fsCtx.fs.where('utr', '==', utrNum))
               );
               if (qs && !qs.empty) {
                 for (const d of qs.docs) {
                   await fsCtx.fs.updateDoc(d.ref, { status: nextStatus });
                   updatedAny = true;
+                  fsUtrOk = true;
                 }
               }
             }
             if (!updatedAny && targetDocId && item) {
               await fsCtx.fs.setDoc(fsCtx.fs.doc(fsCtx.db, COLLECTIONS.utrs, targetDocId), sanitizeUtrEntry(item, targetDocId, nextStatus));
+              fsUtrOk = true;
             }
           } catch (err) {
+            if (markFirestoreQuotaError(err)) quotaExceeded = true;
+            lastError = err?.message || String(err || '');
             console.error('Firestore adminRejectUtr UTR write warning:', err);
           }
         })()
@@ -3423,9 +3732,16 @@ const store = {
             activated: false,
             activationStatus: 'rejected',
             rejectionMessage: rejectMsg,
-          }).catch((err) => {
-            console.error('Firestore adminRejectUtr user reject error:', err);
           })
+            .then((ok) => {
+              fsUserOk = Boolean(ok);
+              if (fsQuotaUntil > Date.now()) quotaExceeded = true;
+            })
+            .catch((err) => {
+              if (markFirestoreQuotaError(err)) quotaExceeded = true;
+              lastError = err?.message || String(err || '');
+              console.error('Firestore adminRejectUtr user reject error:', err);
+            })
         );
       }
       if (act) tasks.push(fsCreateActivity(act).catch(() => {}));
@@ -3436,30 +3752,51 @@ const store = {
         method: 'POST',
         headers: { 'x-admin-token': getStoredAdminToken() },
         body: JSON.stringify({ utrId, username: resolvedUname, utrRecord: item, message: rejectMsg }),
+      }).then((res) => {
+        if (res.ok && res.data?.success) expressOk = true;
+        else if (res.status === 401) lastError = lastError || 'Express auth expired — re-login Admin';
       })
     );
 
     const cfg = getActiveCloudConfig();
     if (cfg.mode === 'rtdb' && cfg.rtdbUrl) {
-      if (item?.id) tasks.push(rtdbFetch(`utrs/${encodeURIComponent(item.id)}`, 'PATCH', { status: nextStatus }));
+      if (item?.id) {
+        tasks.push(rtdbFetch(`utrs/${encodeURIComponent(item.id)}`, 'PATCH', { status: nextStatus }).then((r) => { if (r.ok) rtdbOk = true; }));
+      }
       if (resolvedUname) {
         tasks.push(
           rtdbFetch(`users/${encodeURIComponent(toDocId(resolvedUname))}`, 'PATCH', {
             activated: false,
             activationStatus: 'rejected',
             rejectionMessage: rejectMsg,
-          })
+          }).then((r) => { if (r.ok) rtdbOk = true; })
         );
       }
     }
 
     await Promise.allSettled(tasks);
     broadcastSyncEvent('admin_reject_utr');
-    return true;
+    const fsOk = fsUtrOk || fsUserOk;
+    return {
+      ok: fsOk || expressOk || rtdbOk,
+      fsOk,
+      fsUtrOk,
+      fsUserOk,
+      expressOk,
+      rtdbOk,
+      quotaExceeded,
+      error: lastError,
+    };
   },
 
   async adminApproveUserPanel(uname, customMessage = '') {
     const noteMsg = String(customMessage || '').trim().slice(0, 300);
+    recentlyUpdatedUsers.set(uname, {
+      activated: true,
+      activationStatus: 'approved',
+      rejectionMessage: noteMsg,
+      exp: Date.now() + 15000,
+    });
     const users = getLocalUsersMap();
     if (users[uname]) {
       users[uname].activated = true;
@@ -3468,8 +3805,32 @@ const store = {
       saveLocalUsersMap(users);
     }
 
+    // Also resolve any pending non-bonus/non-referral UTRs for this user locally
+    const utrs = getLocalUtrs();
+    const pendingUtrIds = [];
+    utrs.forEach((w) => {
+      if (!w || w.username !== uname) return;
+      const t = String(w.type || '').toLowerCase();
+      if (t.includes('bonus') || t.includes('referral')) return;
+      const s = String(w.status || '').toLowerCase();
+      if (!s.includes('approved') && !s.includes('receipt') && !s.includes('activated') && !s.includes('rejected')) {
+        const is199 = Number(w.amount) === 199 || t.includes('199') || t.includes('upgrade');
+        const nextUtrStatus = is199 ? '✓ Approved & Receipt Generated' : '✓ Approved & Activated';
+        w.status = nextUtrStatus;
+        recentlyUpdatedUtrs.set(w.id, { status: nextUtrStatus, exp: Date.now() + 15000 });
+        pendingUtrIds.push({ id: w.id, status: nextUtrStatus });
+      }
+    });
+    if (pendingUtrIds.length > 0) saveLocalUtrs(utrs);
+
     const act = pushLocalActivity(uname, 'admin_approve', `Admin approved panel & started transactions${noteMsg ? ` • Note: ${noteMsg}` : ''}`, 'admin', 'success');
     broadcastSyncEvent('admin_approve_user');
+
+    let fsOk = false;
+    let expressOk = false;
+    let rtdbOk = false;
+    let quotaExceeded = fsQuotaUntil > Date.now();
+    let lastError = '';
 
     const cfg = getActiveCloudConfig();
     const tasks = [
@@ -3477,18 +3838,52 @@ const store = {
         activated: true,
         activationStatus: 'approved',
         rejectionMessage: noteMsg,
-      }).catch((err) => {
-        console.error('Firestore adminApproveUserPanel error:', err);
-      }),
+      })
+        .then((ok) => {
+          fsOk = Boolean(ok);
+          if (fsQuotaUntil > Date.now()) quotaExceeded = true;
+        })
+        .catch((err) => {
+          if (markFirestoreQuotaError(err)) quotaExceeded = true;
+          lastError = err?.message || String(err || '');
+          console.error('Firestore adminApproveUserPanel error:', err);
+        }),
+      (async () => {
+        const ctx = await getFirestoreContext();
+        if (!ctx || fsQuotaUntil > Date.now()) return;
+        try {
+          const qs = await ctx.fs.getDocs(ctx.fs.query(ctx.fs.collection(ctx.db, COLLECTIONS.utrs), ctx.fs.where('username', '==', uname)));
+          if (qs && !qs.empty) {
+            for (const d of qs.docs) {
+              const w = d.data();
+              const t = String(w?.type || '').toLowerCase();
+              if (t.includes('bonus') || t.includes('referral')) continue;
+              const s = String(w?.status || '').toLowerCase();
+              if (!s.includes('approved') && !s.includes('receipt') && !s.includes('activated') && !s.includes('rejected')) {
+                const is199 = Number(w?.amount) === 199 || t.includes('199') || t.includes('upgrade');
+                const nextUtrStatus = is199 ? '✓ Approved & Receipt Generated' : '✓ Approved & Activated';
+                await ctx.fs.updateDoc(d.ref, { status: nextUtrStatus });
+              }
+            }
+          }
+        } catch (err) {
+          markFirestoreQuotaError(err);
+        }
+      })(),
       apiJson('/api/admin/approve-user', {
         method: 'POST',
         headers: { 'x-admin-token': getStoredAdminToken() },
         body: JSON.stringify({ username: uname, message: noteMsg }),
       }).then((res) => {
-        if (res.ok && res.data?.user) {
-          const curUsers = getLocalUsersMap();
-          curUsers[uname] = res.data.user;
-          saveLocalUsersMap(curUsers);
+        if (res.ok && res.data?.success) {
+          expressOk = true;
+          if (res.data?.user) {
+            const curUsers = getLocalUsersMap();
+            curUsers[uname] = res.data.user;
+            saveLocalUsersMap(curUsers);
+          }
+        } else if (res.status === 401) {
+          lastError = lastError || 'Express auth expired — re-login Admin';
         }
       }),
     ];
@@ -3499,16 +3894,35 @@ const store = {
           activated: true,
           activationStatus: 'approved',
           rejectionMessage: noteMsg,
-        })
+        }).then((r) => { if (r.ok) rtdbOk = true; })
       );
+      pendingUtrIds.forEach((p) => {
+        tasks.push(rtdbFetch(`utrs/${encodeURIComponent(p.id)}`, 'PATCH', { status: p.status }));
+      });
     }
     await Promise.allSettled(tasks);
     broadcastSyncEvent('admin_approve_user');
-    return getLocalUsersMap()[uname] || null;
+    const userObj = getLocalUsersMap()[uname] || { username: uname, activated: true, activationStatus: 'approved', rejectionMessage: noteMsg };
+    return {
+      ...userObj,
+      ok: fsOk || expressOk || rtdbOk,
+      fsOk,
+      expressOk,
+      rtdbOk,
+      quotaExceeded,
+      error: lastError,
+      user: userObj,
+    };
   },
 
   async adminRejectUserPayment(uname, customMessage = '') {
     const msg = String(customMessage || '').trim().slice(0, 300) || 'ADMIN REJECTED YOUR PAYMENT. KINDLY PAY THE CHARGES AND RUN.';
+    recentlyUpdatedUsers.set(uname, {
+      activated: false,
+      activationStatus: 'rejected',
+      rejectionMessage: msg,
+      exp: Date.now() + 15000,
+    });
     const users = getLocalUsersMap();
     if (users[uname]) {
       users[uname].activated = false;
@@ -3517,8 +3931,29 @@ const store = {
       saveLocalUsersMap(users);
     }
 
+    const utrs = getLocalUtrs();
+    const pendingUtrIds = [];
+    utrs.forEach((w) => {
+      if (!w || w.username !== uname) return;
+      const t = String(w.type || '').toLowerCase();
+      if (t.includes('bonus') || t.includes('referral')) return;
+      const s = String(w.status || '').toLowerCase();
+      if (!s.includes('approved') && !s.includes('receipt') && !s.includes('activated') && !s.includes('rejected')) {
+        w.status = '❌ Rejected (Invalid UTR)';
+        recentlyUpdatedUtrs.set(w.id, { status: '❌ Rejected (Invalid UTR)', exp: Date.now() + 15000 });
+        pendingUtrIds.push(w.id);
+      }
+    });
+    if (pendingUtrIds.length > 0) saveLocalUtrs(utrs);
+
     const act = pushLocalActivity(uname, 'admin_reject', `Admin rejected payment — ${msg}`, 'admin', 'warning');
     broadcastSyncEvent('admin_reject_user');
+
+    let fsOk = false;
+    let expressOk = false;
+    let rtdbOk = false;
+    let quotaExceeded = fsQuotaUntil > Date.now();
+    let lastError = '';
 
     const cfg = getActiveCloudConfig();
     const tasks = [
@@ -3526,18 +3961,50 @@ const store = {
         activated: false,
         activationStatus: 'rejected',
         rejectionMessage: msg,
-      }).catch((err) => {
-        console.error('Firestore adminRejectUserPayment error:', err);
-      }),
+      })
+        .then((ok) => {
+          fsOk = Boolean(ok);
+          if (fsQuotaUntil > Date.now()) quotaExceeded = true;
+        })
+        .catch((err) => {
+          if (markFirestoreQuotaError(err)) quotaExceeded = true;
+          lastError = err?.message || String(err || '');
+          console.error('Firestore adminRejectUserPayment error:', err);
+        }),
+      (async () => {
+        const ctx = await getFirestoreContext();
+        if (!ctx || fsQuotaUntil > Date.now()) return;
+        try {
+          const qs = await ctx.fs.getDocs(ctx.fs.query(ctx.fs.collection(ctx.db, COLLECTIONS.utrs), ctx.fs.where('username', '==', uname)));
+          if (qs && !qs.empty) {
+            for (const d of qs.docs) {
+              const w = d.data();
+              const t = String(w?.type || '').toLowerCase();
+              if (t.includes('bonus') || t.includes('referral')) continue;
+              const s = String(w?.status || '').toLowerCase();
+              if (!s.includes('approved') && !s.includes('receipt') && !s.includes('activated') && !s.includes('rejected')) {
+                await ctx.fs.updateDoc(d.ref, { status: '❌ Rejected (Invalid UTR)' });
+              }
+            }
+          }
+        } catch (err) {
+          markFirestoreQuotaError(err);
+        }
+      })(),
       apiJson('/api/admin/reject-user', {
         method: 'POST',
         headers: { 'x-admin-token': getStoredAdminToken() },
         body: JSON.stringify({ username: uname, message: msg }),
       }).then((res) => {
-        if (res.ok && res.data?.user) {
-          const curUsers = getLocalUsersMap();
-          curUsers[uname] = res.data.user;
-          saveLocalUsersMap(curUsers);
+        if (res.ok && res.data?.success) {
+          expressOk = true;
+          if (res.data?.user) {
+            const curUsers = getLocalUsersMap();
+            curUsers[uname] = res.data.user;
+            saveLocalUsersMap(curUsers);
+          }
+        } else if (res.status === 401) {
+          lastError = lastError || 'Express auth expired — re-login Admin';
         }
       }),
     ];
@@ -3548,19 +4015,32 @@ const store = {
           activated: false,
           activationStatus: 'rejected',
           rejectionMessage: msg,
-        })
+        }).then((r) => { if (r.ok) rtdbOk = true; })
       );
+      pendingUtrIds.forEach((pid) => {
+        tasks.push(rtdbFetch(`utrs/${encodeURIComponent(pid)}`, 'PATCH', { status: '❌ Rejected (Invalid UTR)' }));
+      });
     }
     await Promise.allSettled(tasks);
     broadcastSyncEvent('admin_reject_user');
-    return getLocalUsersMap()[uname] || null;
+    const userObj = getLocalUsersMap()[uname] || { username: uname, activated: false, activationStatus: 'rejected', rejectionMessage: msg };
+    return {
+      ...userObj,
+      ok: fsOk || expressOk || rtdbOk,
+      fsOk,
+      expressOk,
+      rtdbOk,
+      quotaExceeded,
+      error: lastError,
+      user: userObj,
+    };
   },
 
   async adminSendUserMessage(uname, message) {
     const cleanUname = String(uname || '').trim();
     const cleanMsg = String(message || '').trim().slice(0, 300);
     if (!cleanUname || cleanUname === 'demo') {
-      return { success: false, message: 'Valid username required.' };
+      return { success: false, ok: false, message: 'Valid username required.' };
     }
 
     const users = getLocalUsersMap();
@@ -3578,30 +4058,38 @@ const store = {
     );
     broadcastSyncEvent('admin_user_message');
 
+    let fsOk = false;
+    let expressOk = false;
+    let rtdbOk = false;
+    let quotaExceeded = fsQuotaUntil > Date.now();
+
     const cfg = getActiveCloudConfig();
     const tasks = [
-      fsUpsertUser(cleanUname, { rejectionMessage: cleanMsg }).catch((err) => {
-        console.error('Firestore adminSendUserMessage error:', err);
-      }),
+      fsUpsertUser(cleanUname, { rejectionMessage: cleanMsg })
+        .then((ok) => { fsOk = Boolean(ok); if (fsQuotaUntil > Date.now()) quotaExceeded = true; })
+        .catch(() => {}),
       apiJson('/api/admin/user-message', {
         method: 'POST',
         headers: { 'x-admin-token': getStoredAdminToken() },
         body: JSON.stringify({ username: cleanUname, message: cleanMsg }),
       }).then((res) => {
-        if (res.ok && res.data?.user) {
-          const curUsers = getLocalUsersMap();
-          curUsers[cleanUname] = res.data.user;
-          saveLocalUsersMap(curUsers);
+        if (res.ok && res.data?.success) {
+          expressOk = true;
+          if (res.data?.user) {
+            const curUsers = getLocalUsersMap();
+            curUsers[cleanUname] = res.data.user;
+            saveLocalUsersMap(curUsers);
+          }
         }
       }),
     ];
     if (act) tasks.push(fsCreateActivity(act).catch(() => {}));
     if (cfg.mode === 'rtdb' && cfg.rtdbUrl) {
-      tasks.push(rtdbFetch(`users/${encodeURIComponent(toDocId(cleanUname))}`, 'PATCH', { rejectionMessage: cleanMsg }));
+      tasks.push(rtdbFetch(`users/${encodeURIComponent(toDocId(cleanUname))}`, 'PATCH', { rejectionMessage: cleanMsg }).then((r) => { if (r.ok) rtdbOk = true; }));
     }
     await Promise.allSettled(tasks);
     broadcastSyncEvent('admin_user_message');
-    return { success: true, user: getLocalUsersMap()[cleanUname] || null };
+    return { success: true, ok: fsOk || expressOk || rtdbOk, fsOk, expressOk, rtdbOk, quotaExceeded, user: getLocalUsersMap()[cleanUname] || null };
   },
 
   async adminToggleUserActivation(uname, curr) {

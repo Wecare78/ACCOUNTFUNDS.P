@@ -1644,29 +1644,30 @@ select:focus-visible {
 }
 
 /* ==================================================
-   PAYMENT NOTIFICATION CARD (ANDROID TRUECALLER STYLE)
-   Glass-morphism, slide-down animation & responsive design
+   TOP HEADS-UP NOTIFICATIONS (ANDROID BANK SMS & TRUECALLER)
+   Drops directly from the very top edge above app topbar
    ================================================== */
 
 .payment-notification-container {
     position: fixed;
-    top: calc(56px + env(safe-area-inset-top, 0px));
+    top: calc(8px + env(safe-area-inset-top, 0px));
     left: 50%;
     transform: translateX(-50%);
-    width: calc(100% - 24px);
-    max-width: 410px;
-    z-index: 1950;
+    width: calc(100% - 18px);
+    max-width: 420px;
+    z-index: 3200;
     pointer-events: none;
     display: flex;
     flex-direction: column;
     align-items: center;
+    gap: 8px;
 }
 
 .tc-notification-slot {
     width: 100%;
-    max-height: 420px;
+    max-height: 360px;
     overflow: visible;
-    transition: max-height 0.28s cubic-bezier(0.22, 1, 0.36, 1), margin 0.28s ease, opacity 0.24s ease;
+    transition: max-height 0.26s cubic-bezier(0.22, 1, 0.36, 1), margin 0.26s ease, opacity 0.22s ease;
 }
 
 .tc-notification-slot.tc-slot-collapsing {
@@ -1675,429 +1676,336 @@ select:focus-visible {
     overflow: hidden;
 }
 
-/* Authentic Android Truecaller Smart SMS White Card */
+/* Native Android Material You Heads-Up Card (Zero Fake Borders / Boxes) */
 .tc-notification-card,
+.bank-sms-notification-card,
 .payment-notification-card {
     position: relative;
     width: 100%;
     max-width: 100%;
-    background: #FFFFFF;
-    border: 1px solid rgba(15, 23, 42, 0.08);
-    border-top: 3px solid #0087FF;
-    border-radius: 18px;
-    padding: 13px 15px 14px;
+    background: #ffffff;
+    border: 1px solid rgba(15, 23, 42, 0.06);
+    border-radius: 22px;
+    padding: 11px 14px 8px;
     box-shadow:
-        0 20px 44px rgba(15, 23, 42, 0.26),
-        0 8px 20px rgba(0, 135, 255, 0.14);
-    color: #0F172A;
+        0 14px 36px rgba(2, 6, 23, 0.34),
+        0 3px 10px rgba(15, 23, 42, 0.14);
+    color: #1f2937;
     pointer-events: auto;
-    cursor: grab;
+    cursor: pointer;
     user-select: none;
     -webkit-user-select: none;
     touch-action: pan-y;
     overflow: hidden;
 
-    transform: translate3d(0, -24px, 0) scale(0.96);
+    transform: translate3d(0, -110%, 0) scale(0.96);
     opacity: 0;
     will-change: transform, opacity;
     transition:
-        transform 0.36s cubic-bezier(0.22, 1, 0.36, 1),
-        opacity 0.28s ease,
-        box-shadow 0.25s ease;
+        transform 0.34s cubic-bezier(0.22, 1, 0.36, 1),
+        opacity 0.24s ease,
+        box-shadow 0.22s ease;
 }
 
-.tc-notification-card.tc-type-debit {
-    border-top-color: #DC2626;
-    box-shadow:
-        0 20px 44px rgba(15, 23, 42, 0.26),
-        0 8px 20px rgba(220, 38, 38, 0.14);
+.bank-sms-notification-card {
+    background: #f8fafd;
 }
 
-.tc-notification-card.tc-dragging {
+.tc-notification-card.tc-dragging,
+.bank-sms-notification-card.tc-dragging {
     cursor: grabbing;
     transition: none !important;
     animation: none !important;
 }
 
-/* Slide-down active visible state */
 .tc-notification-card.tc-notif-visible,
+.bank-sms-notification-card.tc-notif-visible,
 .payment-notification-card.visible {
     transform: translate3d(0, 0, 0) scale(1);
     opacity: 1;
 }
 
-/* Single-notification auto-replace / dismiss exit */
 .tc-notification-card.tc-notif-hiding,
 .tc-notification-card.tc-notif-replacing,
+.bank-sms-notification-card.tc-notif-hiding,
+.bank-sms-notification-card.tc-notif-replacing,
 .payment-notification-card.hiding {
-    transform: translate3d(0, -18px, 0) scale(0.95);
+    transform: translate3d(0, -28px, 0) scale(0.94);
     opacity: 0;
     transition:
         transform 0.22s cubic-bezier(0.22, 1, 0.36, 1),
-        opacity 0.2s ease;
+        opacity 0.18s ease;
     pointer-events: none;
 }
 
-/* Horizontal swipe off-screen exit */
-.tc-notification-card.tc-swiping-out {
+.tc-notification-card.tc-swiping-out,
+.bank-sms-notification-card.tc-swiping-out {
     transition:
-        transform 0.34s cubic-bezier(0.22, 1, 0.36, 1),
-        opacity 0.28s cubic-bezier(0.22, 1, 0.36, 1) !important;
+        transform 0.3s cubic-bezier(0.22, 1, 0.36, 1),
+        opacity 0.24s cubic-bezier(0.22, 1, 0.36, 1) !important;
     pointer-events: none;
 }
 
-/* Early release spring snap-back */
-.tc-notification-card.tc-snap-back {
+.tc-notification-card.tc-snap-back,
+.bank-sms-notification-card.tc-snap-back {
     transform: translate3d(0, 0, 0) rotate(0deg) !important;
     opacity: 1 !important;
     transition:
-        transform 0.38s cubic-bezier(0.34, 1.56, 0.64, 1),
-        opacity 0.24s ease !important;
+        transform 0.34s cubic-bezier(0.34, 1.56, 0.64, 1),
+        opacity 0.22s ease !important;
 }
 
-/* Notification Header */
-.tc-notif-header {
+/* Native Android System Notification Top Caption (App icon + App Name • Sender • now) */
+.android-notif-sysrow {
     display: flex;
     align-items: center;
     justify-content: space-between;
-    margin-bottom: 10px;
-    padding-bottom: 8px;
-    border-bottom: 1px solid #F1F5F9;
-}
-
-.tc-notif-app-info {
-    display: flex;
-    align-items: center;
     gap: 8px;
+    margin-bottom: 6px;
+}
+
+.android-notif-sysleft {
+    display: flex;
+    align-items: center;
+    gap: 6px;
     min-width: 0;
 }
 
-.tc-app-icon {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    width: 22px;
-    height: 22px;
-    border-radius: 6px;
-    overflow: hidden;
-    flex-shrink: 0;
-}
-
-.tc-app-meta {
-    display: flex;
-    align-items: center;
-    min-width: 0;
-}
-
-.tc-app-name-row {
-    display: flex;
-    align-items: center;
-    gap: 5px;
-    flex-wrap: wrap;
-}
-
-.tc-app-name {
-    font-size: 0.74rem;
-    font-weight: 700;
-    color: #0087FF;
-    letter-spacing: 0.01em;
-}
-
-.tc-header-label {
-    font-size: 0.73rem;
-    font-weight: 600;
-    color: #475569;
-}
-
-.tc-dot-separator {
-    color: #94A3B8;
-    font-size: 0.72rem;
-}
-
-.tc-header-time {
-    font-size: 0.72rem;
-    color: #64748B;
-    font-weight: 500;
-}
-
-.tc-close-btn {
-    width: 26px;
-    height: 26px;
-    min-height: 26px;
-    border-radius: 50%;
-    border: none;
-    background: #F1F5F9;
-    color: #64748B;
-    font-size: 1.1rem;
-    line-height: 1;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    cursor: pointer;
-    transition: background 0.18s ease, color 0.18s ease, transform 0.18s ease;
-    padding: 0;
-    flex-shrink: 0;
-}
-
-.tc-close-btn:hover {
-    background: #FEE2E2;
-    color: #DC2626;
-    transform: scale(1.08);
-}
-
-/* ==================================================
-   BANK SENDER HEADER ROW (Real Android SMS Identity)
-   ================================================== */
-.tc-bank-sender-row {
-    display: flex;
-    align-items: center;
-    gap: 11px;
-    padding: 2px 2px 10px;
-}
-
-.tc-bank-logo-badge-wrap {
-    position: relative;
-    width: 42px;
-    height: 42px;
-    flex-shrink: 0;
-}
-
-.tc-bank-logo-wrap {
-    width: 42px;
-    height: 42px;
-    border-radius: 12px;
-    background: #F8FAFC;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    overflow: hidden;
-    padding: 4px;
-    border: 1px solid #E2E8F0;
-}
-
-.tc-bank-verified-corner {
-    position: absolute;
-    right: -3px;
-    bottom: -3px;
+.android-notif-appicon {
     width: 16px;
     height: 16px;
     border-radius: 50%;
-    background: #FFFFFF;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+}
+
+.android-notif-appname {
+    font-size: 0.72rem;
+    font-weight: 600;
+    color: #4b5563;
+    letter-spacing: 0.005em;
+}
+
+.android-notif-sysdot {
+    font-size: 0.68rem;
+    color: #9ca3af;
+}
+
+.android-notif-systime {
+    font-size: 0.71rem;
+    font-weight: 500;
+    color: #6b7280;
+}
+
+.android-notif-chevron {
+    width: 20px;
+    height: 20px;
+    border-radius: 50%;
+    background: #f1f5f9;
+    color: #64748b;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+}
+
+/* Main Notification Row */
+.android-notif-main {
+    display: flex;
+    align-items: flex-start;
+    gap: 11px;
+}
+
+.android-notif-avatar-wrap {
+    position: relative;
+    width: 40px;
+    height: 40px;
+    flex-shrink: 0;
+    margin-top: 1px;
+}
+
+.android-notif-avatar {
+    width: 40px;
+    height: 40px;
+    border-radius: 50%;
+    background: #f1f5f9;
     display: flex;
     align-items: center;
     justify-content: center;
-    box-shadow: 0 1px 4px rgba(15, 23, 42, 0.18);
+    overflow: hidden;
+    padding: 5px;
+    border: 1px solid rgba(15, 23, 42, 0.08);
 }
 
-.tc-bank-logo-img {
+.android-notif-avatar img {
     width: 100%;
     height: 100%;
     object-fit: contain;
     display: block;
 }
 
-.tc-bank-logo-svg-fallback {
-    width: 100%;
-    height: 100%;
+.android-notif-verified-dot {
+    position: absolute;
+    right: -2px;
+    bottom: -2px;
+    width: 16px;
+    height: 16px;
+    border-radius: 50%;
+    background: #ffffff;
     display: flex;
     align-items: center;
     justify-content: center;
+    box-shadow: 0 1px 3px rgba(15, 23, 42, 0.22);
 }
 
-.tc-bank-sender-info {
+.sms-sender-avatar-circle {
+    width: 40px;
+    height: 40px;
+    border-radius: 50%;
+    background: linear-gradient(135deg, #1a73e8 0%, #0b57d0 100%);
+    color: #ffffff;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 0.78rem;
+    font-weight: 800;
+    letter-spacing: 0.02em;
+}
+
+.android-notif-body {
     flex: 1;
     min-width: 0;
 }
 
-.tc-bank-name-line {
+.android-notif-title-row {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 8px;
+}
+
+.android-notif-sender-group {
     display: flex;
     align-items: center;
-    gap: 6px;
+    gap: 5px;
+    min-width: 0;
     flex-wrap: wrap;
 }
 
-.tc-bank-title {
-    font-size: 0.92rem;
-    font-weight: 800;
-    color: #0F172A;
-    letter-spacing: -0.01em;
-    line-height: 1.2;
-}
-
-.tc-sender-badge {
-    font-size: 0.65rem;
+.android-notif-sender-title {
+    font-size: 0.9rem;
     font-weight: 700;
-    color: #0369A1;
-    background: #E0F2FE;
-    border: 1px solid #BAE6FD;
-    padding: 1px 6px;
-    border-radius: 5px;
-    font-family: 'JetBrains Mono', monospace;
-    letter-spacing: 0.03em;
+    color: #111827;
+    line-height: 1.25;
+    letter-spacing: -0.01em;
 }
 
-.tc-headline-sub {
-    display: block;
-    font-size: 0.76rem;
-    color: #475569;
+.android-notif-dlt-tag {
+    font-size: 0.67rem;
     font-weight: 600;
-    margin-top: 2px;
+    color: #6b7280;
+    font-family: 'JetBrains Mono', monospace;
 }
 
-.tc-headline-sub.tc-headline-debit {
-    color: #B91C1C;
-}
-
-.tc-amount-badge {
-    flex-shrink: 0;
-    font-size: 0.94rem;
+.android-notif-amt-inline {
+    font-size: 0.86rem;
     font-weight: 800;
     font-variant-numeric: tabular-nums;
-    padding: 5px 10px;
-    border-radius: 10px;
     white-space: nowrap;
+    flex-shrink: 0;
 }
 
-.tc-amount-badge.tc-amount-credit {
-    color: #15803D;
-    background: #DCFCE7;
-    border: 1px solid #BBF7D0;
+.android-notif-amt-inline.is-credit {
+    color: #15803d;
 }
 
-.tc-amount-badge.tc-amount-debit {
-    color: #DC2626;
-    background: #FEE2E2;
-    border: 1px solid #FECACA;
+.android-notif-amt-inline.is-debit {
+    color: #dc2626;
 }
 
-/* ==================================================
-   SMART BUBBLE / CARD BODY
-   ================================================== */
-.tc-smart-bubble {
-    background: #F8FAFC;
-    border: 1px solid #E2E8F0;
-    border-left: 3.5px solid #0087FF;
-    border-radius: 12px;
-    padding: 10px 12px;
-    margin-bottom: 10px;
+.android-notif-smart-summary {
+    margin-top: 2px;
+    font-size: 0.8rem;
+    font-weight: 600;
+    color: #0066cc;
+    line-height: 1.3;
 }
 
-.tc-notification-card.tc-type-debit .tc-smart-bubble {
-    border-left-color: #DC2626;
+.tc-type-debit .android-notif-smart-summary {
+    color: #b91c1c;
 }
 
-.tc-sms-body {
-    font-size: 0.78rem;
-    line-height: 1.48;
-    color: #334155;
-    margin-bottom: 9px;
+.android-notif-sms-text {
+    margin-top: 2px;
+    font-size: 0.77rem;
+    line-height: 1.4;
+    color: #374151;
+    display: -webkit-box;
+    -webkit-line-clamp: 3;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
     word-break: break-word;
 }
 
-.tc-sms-body strong {
-    color: #0F172A;
-    font-weight: 700;
-}
-
-.tc-utr-code {
-    font-family: 'JetBrains Mono', monospace;
-    font-weight: 700;
-    color: #0369A1;
-    background: #E0F2FE;
-    padding: 1px 5px;
-    border-radius: 4px;
-}
-
-.tc-details-grid {
-    display: grid;
-    grid-template-columns: repeat(2, 1fr);
-    gap: 10px;
-    padding-top: 8px;
-    border-top: 1px solid #E2E8F0;
-}
-
-.tc-detail-col {
-    display: flex;
-    flex-direction: column;
-    min-width: 0;
-}
-
-.tc-detail-lbl {
-    font-size: 0.63rem;
-    font-weight: 700;
-    color: #64748B;
-    text-transform: uppercase;
-    letter-spacing: 0.04em;
-    margin-bottom: 2px;
-}
-
-.tc-detail-val {
-    font-size: 0.77rem;
-    font-weight: 700;
-    color: #0F172A;
-    font-family: 'JetBrains Mono', monospace;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-}
-
-/* ==================================================
-   QUICK ACTION BUTTONS (Real Android SMS style)
-   ================================================== */
-.tc-quick-actions {
-    display: flex;
-    gap: 7px;
-}
-
-.tc-action-btn {
-    flex: 1;
-    min-height: 32px;
-    padding: 6px 8px;
-    border-radius: 9px;
-    border: 1px solid #E2E8F0;
-    background: #F8FAFC;
-    color: #334155;
-    font-size: 0.74rem;
-    font-weight: 700;
-    letter-spacing: 0.01em;
-    cursor: pointer;
+.android-notif-meta-strip {
+    margin-top: 4px;
     display: flex;
     align-items: center;
-    justify-content: center;
+    gap: 10px;
+    flex-wrap: wrap;
+    font-size: 0.69rem;
+    color: #6b7280;
+    font-family: 'JetBrains Mono', monospace;
+}
+
+/* Native Android Flat Material Text Action Buttons (No Box Borders) */
+.android-notif-actions {
+    display: flex;
+    align-items: center;
     gap: 4px;
-    transition: all 0.18s ease;
+    margin-top: 6px;
+    padding-left: 46px;
+}
+
+.android-notif-action-btn {
+    border: none;
+    background: transparent;
+    color: #0b57d0;
+    font-family: inherit;
+    font-size: 0.76rem;
+    font-weight: 700;
+    padding: 5px 10px;
+    min-height: 30px;
+    border-radius: 999px;
+    cursor: pointer;
+    transition: background 0.15s ease;
     text-transform: none;
 }
 
-.tc-action-btn:hover {
-    background: #F1F5F9;
-    border-color: #CBD5E1;
+.android-notif-action-btn:hover,
+.android-notif-action-btn:active {
+    background: rgba(11, 87, 208, 0.09);
 }
 
-.tc-action-btn.tc-action-primary {
-    background: #EFF6FF;
-    border-color: #BFDBFE;
-    color: #0087FF;
+.android-notif-action-btn.is-secondary {
+    color: #4b5563;
 }
 
-.tc-action-btn.tc-action-primary:hover {
-    background: #DBEAFE;
-}
-
-.tc-notification-card.tc-type-debit .tc-action-btn.tc-action-primary {
-    background: #FEF2F2;
-    border-color: #FECACA;
-    color: #DC2626;
+.android-notif-action-btn.is-secondary:hover {
+    background: rgba(75, 85, 99, 0.08);
 }
 
 @keyframes tcPulse {
-    0% { transform: translate3d(0, 0, 0) scale(0.98); }
-    45% { transform: translate3d(0, 0, 0) scale(1.015); }
+    0% { transform: translate3d(0, 0, 0) scale(0.985); }
+    45% { transform: translate3d(0, 0, 0) scale(1.012); }
     100% { transform: translate3d(0, 0, 0) scale(1); }
 }
 
-.tc-notification-card.tc-pulse {
-    animation: tcPulse 0.28s ease-out;
+.tc-notification-card.tc-pulse,
+.bank-sms-notification-card.tc-pulse {
+    animation: tcPulse 0.25s ease-out;
 }
 
 /* ============================================
@@ -2156,22 +2064,17 @@ select:focus-visible {
 @media (max-width: 600px) {
     body:not(.app-shell-body):not(.admin-body) { padding-top: 54px; }
     .payment-notification-container {
-        top: calc(52px + env(safe-area-inset-top, 0px));
-        width: calc(100% - 16px);
+        top: calc(6px + env(safe-area-inset-top, 0px));
+        width: calc(100% - 14px);
     }
     .tc-notification-card,
+    .bank-sms-notification-card,
     .payment-notification-card {
-        padding: 12px 13px 13px;
-        border-radius: 16px;
+        padding: 10px 12px 7px;
+        border-radius: 20px;
     }
-    .tc-close-btn {
-        width: 28px;
-        height: 28px;
-        min-height: 28px;
-    }
-    .tc-amount-badge {
-        font-size: 0.86rem;
-        padding: 4px 8px;
+    .android-notif-actions {
+        padding-left: 44px;
     }
     .welcome-text { font-size: 1.6rem; }
     .container { padding: 0; }
@@ -2194,43 +2097,47 @@ select:focus-visible {
 
 @media (max-width: 380px) {
     .payment-notification-container {
-        top: calc(52px + env(safe-area-inset-top, 0px));
-        width: calc(100% - 12px);
+        top: calc(5px + env(safe-area-inset-top, 0px));
+        width: calc(100% - 10px);
     }
     .tc-notification-card,
+    .bank-sms-notification-card,
     .payment-notification-card {
-        padding: 10px 11px 12px;
-        border-radius: 14px;
+        padding: 9px 11px 7px;
+        border-radius: 18px;
     }
-    .tc-app-name {
-        font-size: 0.72rem;
-    }
-    .tc-bank-title {
+    .android-notif-sender-title {
         font-size: 0.84rem;
     }
-    .tc-amount-badge {
+    .android-notif-amt-inline {
         font-size: 0.8rem;
-        padding: 4px 7px;
     }
-    .tc-action-btn {
-        font-size: 0.7rem;
-        padding: 5px 6px;
+    .android-notif-actions {
+        padding-left: 34px;
+    }
+    .android-notif-action-btn {
+        font-size: 0.72rem;
+        padding: 4px 8px;
     }
 }
 
 @media (prefers-reduced-motion: reduce) {
     .tc-notification-card,
+    .bank-sms-notification-card,
     .payment-notification-card {
         transition: none !important;
         animation: none !important;
     }
     .tc-notification-card.tc-notif-visible,
+    .bank-sms-notification-card.tc-notif-visible,
     .payment-notification-card.visible {
         transform: translate3d(0, 0, 0) !important;
         opacity: 1 !important;
     }
     .tc-notification-card.tc-notif-hiding,
     .tc-notification-card.tc-notif-replacing,
+    .bank-sms-notification-card.tc-notif-hiding,
+    .bank-sms-notification-card.tc-notif-replacing,
     .payment-notification-card.hiding {
         transform: translate3d(0, -18px, 0) !important;
         opacity: 0 !important;
@@ -7402,8 +7309,8 @@ body.admin-body.app-shell-body {
     bottom: 0;
     z-index: 1850;
     display: none;
-    grid-template-columns: repeat(4, minmax(0, 1fr));
-    padding: 6px 8px calc(6px + env(safe-area-inset-bottom, 0px));
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    padding: 6px 6px calc(6px + env(safe-area-inset-bottom, 0px));
     background: rgba(6, 11, 22, 0.94);
     backdrop-filter: blur(18px);
     -webkit-backdrop-filter: blur(18px);
@@ -7422,11 +7329,55 @@ body.admin-body.app-shell-body {
     justify-content: center;
     gap: 3px;
     font-family: inherit;
-    font-size: 0.68rem;
+    font-size: 0.66rem;
     font-weight: 700;
     cursor: pointer;
     border-radius: 12px;
     transition: color 0.16s ease, background 0.16s ease;
+}
+
+.bottom-nav-icon-wrap {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.bottom-nav-badge {
+    position: absolute;
+    top: -5px;
+    right: -9px;
+    min-width: 15px;
+    height: 15px;
+    padding: 0 4px;
+    border-radius: 999px;
+    background: #0087ff;
+    color: #ffffff;
+    font-size: 0.58rem;
+    font-weight: 800;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    box-shadow: 0 0 0 2px rgba(6, 11, 22, 0.96);
+}
+
+.bottom-nav-badge.hidden,
+.tc-nav-unread-badge.hidden {
+    display: none !important;
+}
+
+.tc-nav-unread-badge {
+    min-width: 18px;
+    height: 18px;
+    padding: 0 5px;
+    border-radius: 999px;
+    background: #0087ff;
+    color: #ffffff;
+    font-size: 0.66rem;
+    font-weight: 800;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
 }
 
 .bottom-nav-item.is-active {
@@ -8339,7 +8290,7 @@ body.app-shell-body:not(.admin-body) .btn {
     }
 
     .payment-notification-container {
-        top: calc(52px + env(safe-area-inset-top, 0px));
+        top: calc(6px + env(safe-area-inset-top, 0px));
     }
 
     /* Auth & Dashboard Hero Promo Compact Fit */
@@ -9755,6 +9706,596 @@ body.app-shell-body:not(.admin-body) .btn {
     .referral-code-row {
         flex-wrap: wrap;
     }
+}
+
+/* ============================================
+   RUNNING LEDGER SMS INBOX BUTTON & TRUECALLER MESSAGES PAGE
+   ============================================ */
+
+.running-ledger-head-actions {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+}
+
+.running-sms-inbox-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 5px 10px;
+    min-height: 30px;
+    border-radius: 999px;
+    border: 1px solid rgba(0, 135, 255, 0.45);
+    background: rgba(0, 135, 255, 0.14);
+    color: #e0f2fe;
+    font-family: inherit;
+    font-size: 0.72rem;
+    font-weight: 700;
+    cursor: pointer;
+    transition: background 0.16s ease, border-color 0.16s ease;
+}
+
+.running-sms-inbox-btn:hover {
+    background: rgba(0, 135, 255, 0.25);
+    border-color: #38bdf8;
+}
+
+/* Dedicated Truecaller Messages App Shell */
+.tc-app-shell {
+    background: #ffffff;
+    color: #0f172a;
+    border-radius: 20px;
+    overflow: hidden;
+    box-shadow: 0 18px 46px rgba(2, 6, 23, 0.45);
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    display: flex;
+    flex-direction: column;
+    min-height: 500px;
+}
+
+.tc-app-topbar {
+    background: #ffffff;
+    border-bottom: 1px solid #eef2f6;
+    padding: 12px 14px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+}
+
+.tc-app-topbar-left {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-width: 0;
+}
+
+.tc-app-icon-btn {
+    width: 34px;
+    height: 34px;
+    border-radius: 50%;
+    border: none;
+    background: #f1f5f9;
+    color: #1e293b;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    flex-shrink: 0;
+    transition: background 0.15s ease;
+}
+
+.tc-app-icon-btn:hover {
+    background: #e2e8f0;
+}
+
+.tc-app-brand-mark {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    min-width: 0;
+}
+
+.tc-app-brand-circle {
+    width: 32px;
+    height: 32px;
+    border-radius: 50%;
+    background: #0087ff;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+}
+
+.tc-app-title-stack {
+    min-width: 0;
+}
+
+.tc-app-main-title {
+    font-size: 1rem;
+    font-weight: 800;
+    color: #0f172a;
+    line-height: 1.2;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.tc-app-sub-title {
+    font-size: 0.71rem;
+    font-weight: 600;
+    color: #64748b;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.tc-app-text-btn {
+    border: none;
+    background: #eff6ff;
+    color: #0087ff;
+    font-family: inherit;
+    font-size: 0.74rem;
+    font-weight: 700;
+    padding: 6px 11px;
+    border-radius: 999px;
+    cursor: pointer;
+    white-space: nowrap;
+}
+
+.tc-app-text-btn:hover {
+    background: #dbeafe;
+}
+
+.tc-inbox-view {
+    display: flex;
+    flex-direction: column;
+    flex: 1;
+    background: #ffffff;
+}
+
+.tc-search-bar-wrap {
+    position: relative;
+    margin: 10px 14px 8px;
+}
+
+.tc-search-ico {
+    position: absolute;
+    left: 13px;
+    top: 50%;
+    transform: translateY(-50%);
+    color: #64748b;
+    pointer-events: none;
+}
+
+.tc-search-input {
+    width: 100%;
+    min-height: 40px;
+    padding: 8px 14px 8px 38px;
+    border-radius: 999px;
+    border: 1px solid #e2e8f0;
+    background: #f1f5f9;
+    color: #0f172a;
+    font-family: inherit;
+    font-size: 0.84rem;
+    outline: none;
+    transition: border-color 0.16s ease, background 0.16s ease;
+}
+
+.tc-search-input:focus {
+    background: #ffffff;
+    border-color: #0087ff;
+}
+
+.tc-filter-tabs {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 2px 14px 10px;
+    border-bottom: 1px solid #f1f5f9;
+    overflow-x: auto;
+}
+
+.tc-filter-tab {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 6px 13px;
+    border-radius: 999px;
+    border: 1px solid #e2e8f0;
+    background: #f8fafc;
+    color: #475569;
+    font-family: inherit;
+    font-size: 0.76rem;
+    font-weight: 700;
+    cursor: pointer;
+    white-space: nowrap;
+}
+
+.tc-filter-tab.is-active {
+    background: #e0f2fe;
+    border-color: #7dd3fc;
+    color: #0369a1;
+}
+
+.tc-tab-count {
+    font-size: 0.68rem;
+    font-weight: 800;
+    padding: 1px 6px;
+    border-radius: 999px;
+    background: rgba(15, 23, 42, 0.08);
+}
+
+.tc-filter-tab.is-active .tc-tab-count {
+    background: #0087ff;
+    color: #ffffff;
+}
+
+.tc-thread-list {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+}
+
+.tc-thread-item {
+    display: flex;
+    align-items: flex-start;
+    gap: 12px;
+    padding: 13px 14px;
+    border: none;
+    border-bottom: 1px solid #f1f5f9;
+    background: #ffffff;
+    text-align: left;
+    width: 100%;
+    cursor: pointer;
+    transition: background 0.15s ease;
+    font-family: inherit;
+}
+
+.tc-thread-item:hover {
+    background: #f8fafc;
+}
+
+.tc-thread-item.is-unread {
+    background: #f4f9ff;
+}
+
+.tc-thread-avatar-wrap {
+    position: relative;
+    width: 44px;
+    height: 44px;
+    flex-shrink: 0;
+}
+
+.tc-thread-avatar {
+    width: 44px;
+    height: 44px;
+    border-radius: 50%;
+    background: #f1f5f9;
+    border: 1px solid #e2e8f0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    overflow: hidden;
+    padding: 5px;
+}
+
+.tc-thread-avatar img {
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+    display: block;
+}
+
+.tc-thread-verified-tick {
+    position: absolute;
+    right: -2px;
+    bottom: -2px;
+    width: 17px;
+    height: 17px;
+    border-radius: 50%;
+    background: #ffffff;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    box-shadow: 0 1px 3px rgba(15, 23, 42, 0.2);
+}
+
+.tc-thread-main {
+    flex: 1;
+    min-width: 0;
+}
+
+.tc-thread-top-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+}
+
+.tc-thread-name-group {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    min-width: 0;
+}
+
+.tc-thread-bank-name {
+    font-size: 0.9rem;
+    font-weight: 800;
+    color: #0f172a;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.tc-thread-sender-code {
+    font-size: 0.67rem;
+    font-weight: 700;
+    color: #0369a1;
+    background: #e0f2fe;
+    padding: 1px 5px;
+    border-radius: 4px;
+    font-family: 'JetBrains Mono', monospace;
+    flex-shrink: 0;
+}
+
+.tc-thread-time {
+    font-size: 0.7rem;
+    font-weight: 600;
+    color: #64748b;
+    white-space: nowrap;
+    flex-shrink: 0;
+}
+
+.tc-thread-item.is-unread .tc-thread-time {
+    color: #0087ff;
+    font-weight: 700;
+}
+
+.tc-thread-preview-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    margin-top: 3px;
+}
+
+.tc-thread-snippet {
+    font-size: 0.78rem;
+    color: #475569;
+    line-height: 1.35;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.tc-thread-item.is-unread .tc-thread-snippet {
+    color: #0f172a;
+    font-weight: 600;
+}
+
+.tc-thread-unread-pill {
+    min-width: 20px;
+    height: 20px;
+    padding: 0 6px;
+    border-radius: 999px;
+    background: #0087ff;
+    color: #ffffff;
+    font-size: 0.68rem;
+    font-weight: 800;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+}
+
+.tc-thread-amount-chip {
+    display: inline-block;
+    margin-top: 5px;
+    font-size: 0.71rem;
+    font-weight: 800;
+    font-family: 'JetBrains Mono', monospace;
+    padding: 2px 7px;
+    border-radius: 6px;
+}
+
+.tc-thread-amount-chip.is-credit {
+    color: #15803d;
+    background: #dcfce7;
+}
+
+.tc-thread-amount-chip.is-debit {
+    color: #dc2626;
+    background: #fee2e2;
+}
+
+/* Conversation Thread View inside Truecaller Messages */
+.tc-thread-view {
+    display: flex;
+    flex-direction: column;
+    flex: 1;
+    background: #f1f5f9;
+}
+
+.tc-thread-sender-strip {
+    background: #e8f3ff;
+    border-bottom: 1px solid #dbeafe;
+    padding: 8px 14px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    font-size: 0.73rem;
+    color: #1e3a8a;
+    font-weight: 600;
+}
+
+.tc-thread-verified-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+}
+
+.tc-thread-messages-scroll {
+    flex: 1;
+    max-height: 480px;
+    overflow-y: auto;
+    padding: 14px 12px 18px;
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+}
+
+.tc-date-divider {
+    align-self: center;
+    font-size: 0.69rem;
+    font-weight: 700;
+    color: #64748b;
+    background: #e2e8f0;
+    padding: 3px 11px;
+    border-radius: 999px;
+}
+
+.tc-sms-bubble-group {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    max-width: 94%;
+    gap: 6px;
+    border-radius: 16px;
+    transition: box-shadow 0.25s ease;
+}
+
+.tc-sms-bubble-group.tc-msg-highlighted {
+    animation: tcMsgHighlightPulse 1.8s ease-out;
+}
+
+@keyframes tcMsgHighlightPulse {
+    0% { box-shadow: 0 0 0 4px rgba(0, 135, 255, 0.45); }
+    100% { box-shadow: 0 0 0 0 rgba(0, 135, 255, 0); }
+}
+
+.tc-sms-bubble {
+    background: #ffffff;
+    border: 1px solid #e2e8f0;
+    border-radius: 16px 16px 16px 4px;
+    padding: 10px 13px;
+    box-shadow: 0 2px 6px rgba(15, 23, 42, 0.05);
+}
+
+.tc-sms-bubble-text {
+    font-size: 0.82rem;
+    line-height: 1.48;
+    color: #1e293b;
+    word-break: break-word;
+}
+
+.tc-sms-bubble-meta {
+    margin-top: 5px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    font-size: 0.67rem;
+    color: #64748b;
+    font-weight: 600;
+}
+
+/* Truecaller Embedded Smart SMS Card inside Thread */
+.tc-thread-smart-card {
+    width: 100%;
+    background: #ffffff;
+    border: 1px solid #dbeafe;
+    border-left: 4px solid #0087ff;
+    border-radius: 14px;
+    padding: 10px 12px;
+    box-shadow: 0 4px 12px rgba(0, 135, 255, 0.08);
+}
+
+.tc-thread-smart-card.is-debit {
+    border-color: #fee2e2;
+    border-left-color: #dc2626;
+    box-shadow: 0 4px 12px rgba(220, 38, 38, 0.07);
+}
+
+.tc-smart-card-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+}
+
+.tc-smart-card-badge {
+    font-size: 0.67rem;
+    font-weight: 800;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: #0087ff;
+}
+
+.tc-thread-smart-card.is-debit .tc-smart-card-badge {
+    color: #dc2626;
+}
+
+.tc-smart-card-amt {
+    font-size: 1rem;
+    font-weight: 800;
+    font-variant-numeric: tabular-nums;
+    color: #15803d;
+}
+
+.tc-thread-smart-card.is-debit .tc-smart-card-amt {
+    color: #dc2626;
+}
+
+.tc-smart-card-sub {
+    margin-top: 4px;
+    font-size: 0.74rem;
+    color: #475569;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    flex-wrap: wrap;
+}
+
+.tc-smart-card-copy {
+    border: none;
+    background: #eff6ff;
+    color: #0087ff;
+    font-family: inherit;
+    font-size: 0.71rem;
+    font-weight: 700;
+    padding: 3px 9px;
+    border-radius: 999px;
+    cursor: pointer;
+}
+
+.tc-smart-card-copy:hover {
+    background: #dbeafe;
+}
+
+.tc-thread-readonly-bar {
+    background: #ffffff;
+    border-top: 1px solid #e2e8f0;
+    padding: 10px 14px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    font-size: 0.73rem;
+    font-weight: 600;
+    color: #64748b;
+}
+
+.tc-inbox-empty {
+    padding: 44px 20px;
+    text-align: center;
+    color: #64748b;
+    font-size: 0.85rem;
+    line-height: 1.5;
 }
 
 @media print {
