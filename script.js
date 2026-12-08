@@ -9077,9 +9077,68 @@ if (document.querySelector('.admin-body') || document.getElementById('activityLo
 
 }
 
+window.__handleAndroidHardwareBack = function handleAndroidHardwareBack() {
+    try {
+        const tcScreen = document.getElementById('truecallerAppScreen');
+        const smsScreen = document.getElementById('androidSmsAppScreen');
+        const tcOpen = tcScreen && !tcScreen.classList.contains('hidden');
+        const smsOpen = smsScreen && !smsScreen.classList.contains('hidden');
+        if (tcOpen || smsOpen) {
+            if (typeof window.closeExternalAppScreens === 'function') {
+                window.closeExternalAppScreens();
+                return 'handled';
+            }
+        }
+
+        const drawer = document.getElementById('appNavDrawer');
+        if (drawer && drawer.classList.contains('is-open')) {
+            if (typeof window.__closeAppNavDrawer === 'function') {
+                window.__closeAppNavDrawer();
+                return 'handled';
+            }
+        }
+
+        const bonusModal = document.getElementById('bonusStatusPopupModal');
+        if (bonusModal && bonusModal.style.display === 'flex') {
+            const closeBtn = document.getElementById('bonusPopupActionBtn') || bonusModal.querySelector('button');
+            if (closeBtn) closeBtn.click();
+            else bonusModal.style.display = 'none';
+            return 'handled';
+        }
+
+        const confirmModal = document.getElementById('appConfirmModal');
+        if (confirmModal && confirmModal.style.display === 'flex') {
+            const cancelBtn = document.getElementById('appConfirmCancelBtn') || confirmModal.querySelector('button');
+            if (cancelBtn) cancelBtn.click();
+            else confirmModal.style.display = 'none';
+            return 'handled';
+        }
+
+        const otpModal = document.getElementById('otpModalOverlay');
+        if (otpModal && otpModal.style.display === 'flex') {
+            const closeOtpBtn = document.getElementById('otpModalCloseBtn') || otpModal.querySelector('button');
+            if (closeOtpBtn) closeOtpBtn.click();
+            else otpModal.style.display = 'none';
+            return 'handled';
+        }
+
+        if (typeof getCurrentWorkflowSectionId === 'function' && typeof goBackOneStep === 'function') {
+            const curSec = getCurrentWorkflowSectionId();
+            if (curSec && curSec !== 'mainDashboard') {
+                goBackOneStep();
+                return 'handled';
+            }
+        }
+    } catch (e) {
+        // Fallback to native Android back handling
+    }
+    return 'allow-exit';
+};
+
 if (document.readyState === 'loading') {
     document.addEventListener('DOMContentLoaded', bootstrapApp);
 } else {
     bootstrapApp();
 }
+
 

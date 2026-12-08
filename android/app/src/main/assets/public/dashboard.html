@@ -1,0 +1,1347 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <meta name="theme-color" content="#050a14">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="mobile-web-app-capable" content="yes">
+    <title>Account Funds</title>
+    <meta property="og:type" content="website" />
+    <meta property="og:title" content="Account Funds" />
+    <meta property="og:image" content="./assets/6336683526505306283_83146722-DJt8tBxW.jpg" />
+    <meta property="og:image:type" content="image/jpeg" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="Account Funds" />
+    <meta name="twitter:image" content="./assets/6336683526505306283_83146722-DJt8tBxW.jpg" />
+    <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='40' y2='40' gradientUnits='userSpaceOnUse'%3E%3Cstop stop-color='%2300E5FF'/%3E%3Cstop offset='1' stop-color='%232563EB'/%3E%3C/linearGradient%3E%3C/defs%3E%3Cpath d='M20 2L35 10.5V29.5L20 38L5 29.5V10.5L20 2Z' fill='url(%23g)'/%3E%3Cpath d='M25 13H15V20H23M15 20V27H25' stroke='%23041022' stroke-width='3.2' stroke-linecap='round' stroke-linejoin='round' fill='none'/%3E%3C/svg%3E">
+    <link rel="icon" type="image/png" sizes="192x192" href="./pwa-192x192.png">
+    <link rel="apple-touch-icon" href="./apple-touch-icon.png">
+    <link rel="manifest" href="./manifest.webmanifest">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet">
+  <script type="module" crossorigin src="./assets/script-B5SEYWUv.js"></script>
+  <link rel="stylesheet" crossorigin href="./assets/script-Bt2p70eY.css">
+</head>
+<body class="premium app-shell-body has-bottom-nav">
+    <!-- IN-APP PAYMENT NOTIFICATION CONTAINER -->
+    <div id="paymentNotificationContainer" class="payment-notification-container" aria-live="assertive"></div>
+
+    <!-- MOBILE APP SLIDE-OUT DRAWER -->
+    <div id="appDrawerOverlay" class="app-drawer-overlay" aria-hidden="true"></div>
+    <aside id="appNavDrawer" class="app-nav-drawer" aria-label="Dashboard Navigation Menu">
+        <div class="app-drawer-head">
+            <div class="brand-lockup">
+                <div class="brand-hex-logo" aria-hidden="true">
+                    <svg width="34" height="34" viewBox="0 0 40 40" fill="none" xmlns="http://www.w3.org/2000/svg">
+                        <defs>
+                            <linearGradient id="afDashDrawerHex" x1="4" y1="2" x2="36" y2="38" gradientUnits="userSpaceOnUse">
+                                <stop stop-color="#22D3EE"/>
+                                <stop offset="1" stop-color="#2563EB"/>
+                            </linearGradient>
+                        </defs>
+                        <path d="M20 2L35.5 11V29L20 38L4.5 29V11L20 2Z" fill="url(#afDashDrawerHex)"/>
+                        <path d="M26 13H15.5V20H24M15.5 20V27H26" stroke="#041024" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/>
+                    </svg>
+                </div>
+                <div class="brand-text-group">
+                    <div class="brand-wordmark-split">Account<span>Funds</span></div>
+                    <div class="brand-tagline-mini">Secure • Fast • Reliable</div>
+                </div>
+            </div>
+            <button type="button" class="app-drawer-close" id="appDrawerCloseBtn" aria-label="Close navigation menu">✕</button>
+        </div>
+
+        <div class="app-drawer-links">
+            <button type="button" class="app-drawer-link is-active" data-drawer-section="mainDashboard">
+                <span class="drawer-link-ico" aria-hidden="true">
+                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/></svg>
+                </span>
+                <span>Dashboard Home</span>
+            </button>
+            <button type="button" class="app-drawer-link app-drawer-referral" data-drawer-section="referralPageSection">
+                <span class="drawer-link-ico drawer-ico-referral" aria-hidden="true">
+                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><line x1="8.59" y1="13.51" x2="15.42" y2="17.49"/><line x1="15.41" y1="6.51" x2="8.59" y2="10.49"/></svg>
+                </span>
+                <span class="drawer-ref-label">Share Referral</span>
+                <span class="drawer-ref-pill">₹699/Ref</span>
+            </button>
+            <button type="button" class="app-drawer-link" data-drawer-section="gamingFundSection">
+                <span class="drawer-link-ico" aria-hidden="true">
+                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><line x1="7" y1="9" x2="17" y2="9"/><line x1="7" y1="14" x2="13" y2="14"/></svg>
+                </span>
+                <span>Step 1: Bank Details</span>
+            </button>
+            <button type="button" class="app-drawer-link" data-drawer-section="autodebitSection">
+                <span class="drawer-link-ico" aria-hidden="true">
+                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="1" y="4" width="22" height="16" rx="2"/><line x1="1" y1="10" x2="23" y2="10"/></svg>
+                </span>
+                <span>Step 2: ATM Setup</span>
+            </button>
+            <button type="button" class="app-drawer-link" data-drawer-section="runningAccountSection">
+                <span class="drawer-link-ico drawer-ico-green" aria-hidden="true">
+                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>
+                </span>
+                <span>Step 4: Running Account</span>
+            </button>
+            <button type="button" class="app-drawer-link" data-drawer-section="bonusPageSection">
+                <span class="drawer-link-ico drawer-ico-gold" aria-hidden="true">
+                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 12 20 22 4 22 4 12"/><rect x="2" y="7" width="20" height="5"/><line x1="12" y1="22" x2="12" y2="7"/></svg>
+                </span>
+                <span>Welcome Bonus (₹1,599)</span>
+            </button>
+
+            <div class="app-drawer-divider"></div>
+
+            <a href="https://t.me/+gPDN87ly87liYTc1" target="_blank" rel="noopener noreferrer" class="app-drawer-link">
+                <span class="drawer-link-ico drawer-ico-cyan" aria-hidden="true">
+                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 2L11 13"/><path d="M22 2l-7 20-4-9-9-4 20-7z"/></svg>
+                </span>
+                <span>Official Telegram Group</span>
+            </a>
+            <a href="https://t.me/Anderis5801" target="_blank" rel="noopener noreferrer" class="app-drawer-link">
+                <span class="drawer-link-ico drawer-ico-green" aria-hidden="true">
+                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 18v-6a9 9 0 0 1 18 0v6"/><path d="M21 19a2 2 0 0 1-2 2h-1a2 2 0 0 1-2-2v-3a2 2 0 0 1 2-2h3zM3 19a2 2 0 0 0 2 2h1a2 2 0 0 0 2-2v-3a2 2 0 0 0-2-2H3z"/></svg>
+                </span>
+                <span>Helpline · @Anderis5801</span>
+            </a>
+
+            <div class="app-drawer-divider"></div>
+
+            <button type="button" class="app-drawer-link app-drawer-logout" id="drawerLogoutBtn">
+                <span class="drawer-link-ico" aria-hidden="true">
+                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>
+                </span>
+                <span>Logout Account</span>
+            </button>
+        </div>
+    </aside>
+
+    <!-- NATIVE MOBILE APP TOP HEADER BAR -->
+    <header class="app-topbar" id="appTopHeader">
+        <div class="app-topbar-inner">
+            <div class="app-topbar-left">
+                <button type="button" class="app-hamburger-btn" id="appDrawerToggleBtn" aria-label="Open menu">
+                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round">
+                        <line x1="4" y1="7" x2="20" y2="7"/>
+                        <line x1="4" y1="12" x2="20" y2="12"/>
+                        <line x1="4" y1="17" x2="15" y2="17"/>
+                    </svg>
+                </button>
+                <div class="brand-lockup">
+                    <div class="brand-hex-logo" aria-hidden="true">
+                        <svg width="32" height="32" viewBox="0 0 40 40" fill="none" xmlns="http://www.w3.org/2000/svg">
+                            <defs>
+                                <linearGradient id="afDashHex" x1="4" y1="2" x2="36" y2="38" gradientUnits="userSpaceOnUse">
+                                    <stop stop-color="#22D3EE"/>
+                                    <stop offset="0.55" stop-color="#0EA5E9"/>
+                                    <stop offset="1" stop-color="#2563EB"/>
+                                </linearGradient>
+                            </defs>
+                            <path d="M20 2L35.5 11V29L20 38L4.5 29V11L20 2Z" fill="url(#afDashHex)"/>
+                            <path d="M26 13H15.5V20H24M15.5 20V27H26" stroke="#041024" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/>
+                        </svg>
+                    </div>
+                    <div class="brand-text-group">
+                        <div class="brand-wordmark-split">Account<span>Funds</span></div>
+                        <div class="brand-tagline-mini">3.5% Commission Desk</div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="app-topbar-right">
+                <span id="headerBonusMount" class="header-bonus-mount"></span>
+                <div class="support-menu-wrap" id="supportMenuWrap">
+                    <button type="button" class="support-pill-btn support-menu-btn" id="supportMenuBtn" aria-expanded="false" aria-haspopup="true" title="Official Telegram & Helpline">
+                        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                            <path d="M3 18v-6a9 9 0 0 1 18 0v6"/>
+                            <path d="M21 19a2 2 0 0 1-2 2h-1a2 2 0 0 1-2-2v-3a2 2 0 0 1 2-2h3zM3 19a2 2 0 0 0 2 2h1a2 2 0 0 0 2-2v-3a2 2 0 0 0-2-2H3z"/>
+                        </svg>
+                        <span class="support-link-text">Support</span>
+                        <span class="support-chevron" aria-hidden="true">›</span>
+                    </button>
+                    <div class="support-dropdown" id="supportMenuDropdown" role="menu">
+                        <a href="https://t.me/+gPDN87ly87liYTc1" class="support-dropdown-item" target="_blank" rel="noopener noreferrer" role="menuitem">
+                            <span class="support-item-icon support-icon-group" aria-hidden="true">📢</span>
+                            <span class="support-item-text">
+                                <strong>Official Telegram</strong>
+                                <small>Join Official Group Channel</small>
+                            </span>
+                            <span class="support-item-arrow" aria-hidden="true">→</span>
+                        </a>
+                        <a href="https://t.me/Anderis5801" class="support-dropdown-item" target="_blank" rel="noopener noreferrer" role="menuitem">
+                            <span class="support-item-icon support-icon-helpline" aria-hidden="true">🎧</span>
+                            <span class="support-item-text">
+                                <strong>Helpline</strong>
+                                <small>Support · @Anderis5801</small>
+                            </span>
+                            <span class="support-item-arrow" aria-hidden="true">→</span>
+                        </a>
+                    </div>
+                </div>
+                <button type="button" class="btn btn-logout compact-logout-btn" id="logoutBtn" title="Logout">
+                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>
+                    <span class="logout-txt">Logout</span>
+                </button>
+            </div>
+        </div>
+    </header>
+
+    <!-- NATIVE APP NAVIGATION BAR (DESKTOP SEGMENTED DOCK / MOBILE FIXED BOTTOM) -->
+    <nav class="mobile-bottom-nav" id="mobileBottomNav" aria-label="Primary App Navigation">
+        <button type="button" class="bottom-nav-item is-active" data-nav-target="mainDashboard">
+            <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/></svg>
+            <span>Home</span>
+        </button>
+        <button type="button" class="bottom-nav-item" data-nav-target="gamingFundSection">
+            <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><line x1="7" y1="9" x2="17" y2="9"/><line x1="7" y1="14" x2="13" y2="14"/></svg>
+            <span>Setup</span>
+        </button>
+        <button type="button" class="bottom-nav-item" data-nav-target="runningAccountSection">
+            <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>
+            <span>Running</span>
+        </button>
+        <button type="button" class="bottom-nav-item" data-nav-target="bonusPageSection">
+            <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="20 12 20 22 4 22 4 12"/><rect x="2" y="7" width="20" height="5"/><line x1="12" y1="22" x2="12" y2="7"/></svg>
+            <span>Bonus</span>
+        </button>
+    </nav>
+
+    <div class="container app-dashboard-container">
+        <button type="button" class="back-nav-btn" id="dashboardBackBtn" style="display:none;">← Back</button>
+
+        <!-- WELCOME HERO BANNER -->
+        <div class="welcome-row hero-promo-card app-dash-hero-banner">
+                <div class="hero-promo-glow-tl" aria-hidden="true"></div>
+                <div class="hero-promo-glow-br" aria-hidden="true"></div>
+                <div class="hero-promo-arc" aria-hidden="true"></div>
+                <div class="hero-promo-slide is-active">
+                    <div class="hero-shield-badge" aria-hidden="true">
+                        <svg width="52" height="58" viewBox="0 0 60 66" fill="none" xmlns="http://www.w3.org/2000/svg">
+                            <defs>
+                                <linearGradient id="dashShieldBody" x1="10" y1="4" x2="50" y2="62" gradientUnits="userSpaceOnUse">
+                                    <stop stop-color="#60A5FA"/>
+                                    <stop offset="0.5" stop-color="#2563EB"/>
+                                    <stop offset="1" stop-color="#1E40AF"/>
+                                </linearGradient>
+                                <linearGradient id="dashShieldRim" x1="8" y1="4" x2="52" y2="60" gradientUnits="userSpaceOnUse">
+                                    <stop stop-color="#E0F2FE"/>
+                                    <stop offset="1" stop-color="#38BDF8"/>
+                                </linearGradient>
+                            </defs>
+                            <path d="M30 4L53 13.5V31.5C53 45.8 43.2 58.2 30 62.5C16.8 58.2 7 45.8 7 31.5V13.5L30 4Z" fill="url(#dashShieldBody)" stroke="url(#dashShieldRim)" stroke-width="2.4"/>
+                            <path d="M21.5 33.5L27.5 39.5L40 26.5" stroke="#FFFFFF" stroke-width="4.2" stroke-linecap="round" stroke-linejoin="round"/>
+                        </svg>
+                    </div>
+
+                    <div class="hero-promo-copy">
+                        <span class="app-welcome-eyebrow">VERIFIED BANKING PAYOUT DESK</span>
+                        <h1 id="welcomeMessage" class="hero-promo-title">WELCOME USER</h1>
+                        <p class="hero-promo-sub">Instant Activation OnSpot</p>
+                        <div class="hero-commission-chip">
+                            <span class="chip-bolt-circle" aria-hidden="true">⚡</span>
+                            <span>3.5% Commission Withdrawal</span>
+                        </div>
+                    </div>
+
+                    <div class="hero-wallet-art" aria-hidden="true">
+                        <svg width="96" height="84" viewBox="0 0 116 100" fill="none" xmlns="http://www.w3.org/2000/svg">
+                            <defs>
+                                <linearGradient id="dashCoinGold" x1="56" y1="6" x2="88" y2="42" gradientUnits="userSpaceOnUse">
+                                    <stop stop-color="#FDE047"/>
+                                    <stop offset="1" stop-color="#D97706"/>
+                                </linearGradient>
+                                <linearGradient id="dashWalletLeather" x1="18" y1="24" x2="96" y2="86" gradientUnits="userSpaceOnUse">
+                                    <stop stop-color="#1E293B"/>
+                                    <stop offset="0.55" stop-color="#0F172A"/>
+                                    <stop offset="1" stop-color="#020617"/>
+                                </linearGradient>
+                                <linearGradient id="dashWalletRing" x1="6" y1="78" x2="108" y2="54" gradientUnits="userSpaceOnUse">
+                                    <stop stop-color="#06B6D4" stop-opacity="0"/>
+                                    <stop offset="0.5" stop-color="#38BDF8"/>
+                                    <stop offset="1" stop-color="#3B82F6" stop-opacity="0.1"/>
+                                </linearGradient>
+                            </defs>
+                            <circle cx="67" cy="24" r="16" fill="url(#dashCoinGold)" stroke="#FEF08A" stroke-width="1.6"/>
+                            <text x="67" y="30" font-size="16" font-weight="900" fill="#78350F" text-anchor="middle" font-family="Plus Jakarta Sans, sans-serif">₹</text>
+                            <circle cx="91" cy="36" r="13" fill="url(#dashCoinGold)" stroke="#FEF08A" stroke-width="1.4"/>
+                            <text x="91" y="41" font-size="13" font-weight="900" fill="#78350F" text-anchor="middle" font-family="Plus Jakarta Sans, sans-serif">₹</text>
+                            <ellipse cx="60" cy="76" rx="50" ry="14" stroke="url(#dashWalletRing)" stroke-width="3.2"/>
+                            <rect x="20" y="28" width="76" height="54" rx="13" fill="url(#dashWalletLeather)" stroke="#38BDF8" stroke-opacity="0.45" stroke-width="1.5"/>
+                            <rect x="76" y="47" width="24" height="18" rx="7" fill="#1E293B" stroke="#60A5FA" stroke-opacity="0.5" stroke-width="1.3"/>
+                            <circle cx="84" cy="56" r="3.2" fill="#93C5FD"/>
+                            <path d="M48 43L59 49.5V62.5L48 69L37 62.5V49.5L48 43Z" fill="#0EA5E9"/>
+                            <path d="M52 50H45V55.5H50.5M45 55.5V61H52" stroke="#041024" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+                        </svg>
+                    </div>
+                </div>
+            </div>
+
+            <!-- STAT CARDS (3-COLUMN APP TILES) -->
+            <div class="dashboard-section stats-section">
+                <div class="app-metrics-row app-dash-kpi-row">
+                    <div class="app-metric-tile">
+                        <div class="metric-circle-icon metric-ico-blue" aria-hidden="true">₹</div>
+                        <span class="metric-tile-lbl">Total Balance</span>
+                        <strong class="metric-tile-val stat-value-inline" id="totalBalance">₹0</strong>
+                    </div>
+                    <div class="app-metric-tile">
+                        <div class="metric-circle-icon metric-ico-green" aria-hidden="true">⚡</div>
+                        <span class="metric-tile-lbl">3.5% Earned</span>
+                        <strong class="metric-tile-val stat-value-inline" id="totalCommission">₹0</strong>
+                    </div>
+                    <div class="app-metric-tile">
+                        <div class="metric-circle-icon metric-ico-purple" aria-hidden="true">#</div>
+                        <span class="metric-tile-lbl">Transactions</span>
+                        <strong class="metric-tile-val stat-value-inline" id="totalTransactions">0</strong>
+                    </div>
+                </div>
+            </div>
+
+            <!-- REAL-TIME ADMIN VERIFICATION / REJECTION STATUS BANNER -->
+            <div id="panelApprovalBanner" class="panel-approval-banner hidden" role="status" aria-live="polite"></div>
+
+        <!-- MAIN DASHBOARD -->
+        <div class="dashboard-section" id="mainDashboard">
+            <div class="card main-action-card fintech-glow-card">
+                <div class="fintech-card-hero">
+                    <div class="fintech-hero-icon-badge" aria-hidden="true">
+                        <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#ffffff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                            <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>
+                            <path d="M9 12l2 2 4-4"/>
+                        </svg>
+                    </div>
+                    <div class="fintech-hero-text">
+                        <h3>Account <span class="accent-cyan">Setup</span></h3>
+                        <p>Follow the sequential steps below to activate your account &amp; start earning 3.5% commission.</p>
+                    </div>
+                </div>
+
+                <div class="main-actions">
+                    <div class="step-indicator">
+                        <div class="step step-active"><span>1</span><p>Bank Details</p></div>
+                        <div class="step-arrow">→</div>
+                        <div class="step"><span>2</span><p>ATM Setup</p></div>
+                        <div class="step-arrow">→</div>
+                        <div class="step"><span>3</span><p>Activate</p></div>
+                        <div class="step-arrow">→</div>
+                        <div class="step"><span>4</span><p>Running</p></div>
+                        <div class="step-arrow">→</div>
+                        <div class="step"><span>5</span><p>Withdraw</p></div>
+                    </div>
+
+                    <button type="button" class="btn btn-primary app-gradient-cta" id="gamingFundBtn">
+                        <span>Step 1: Setup Account Details</span>
+                        <span aria-hidden="true">»</span>
+                    </button>
+                    <button type="button" class="btn btn-success app-emerald-cta" id="openRunningBtn">
+                        <span>Step 4: Open Running Account</span>
+                        <span aria-hidden="true">→</span>
+                    </button>
+                </div>
+            </div>
+        </div>
+
+        <!-- STEP 1: ACCOUNT DETAILS -->
+        <div class="dashboard-section hidden" id="gamingFundSection">
+            <div class="card fintech-glow-card">
+                <div class="fintech-card-hero">
+                    <div class="fintech-hero-icon-badge" aria-hidden="true">
+                        <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#ffffff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 21h18"/><path d="M3 10h18"/><path d="M5 6l7-3 7 3"/><path d="M4 10v11"/><path d="M20 10v11"/><path d="M8 14v3"/><path d="M12 14v3"/><path d="M16 14v3"/></svg>
+                    </div>
+                    <div class="fintech-hero-text">
+                        <h3>Step 1: Bank <span class="accent-cyan">Details</span></h3>
+                        <p>Enter any Indian Bank IFSC code to auto-verify bank logo &amp; branch details.</p>
+                    </div>
+                </div>
+                <form id="accountDetailsForm">
+                    <div class="form-group">
+                        <label for="accountNumber" class="field-label-with-icon">
+                            <span class="lbl-icon" aria-hidden="true"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="5" width="20" height="14" rx="2"/><line x1="2" y1="10" x2="22" y2="10"/></svg></span>
+                            <span>Account Number</span>
+                        </label>
+                        <div class="input-icon-wrap">
+                            <span class="input-left-ico" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><rect x="2" y="5" width="20" height="14" rx="2"/><line x1="2" y1="10" x2="22" y2="10"/></svg></span>
+                            <input type="text" id="accountNumber" placeholder="10-16 digit account no." inputmode="numeric" required>
+                        </div>
+                    </div>
+
+                    <div class="form-group">
+                        <label for="contactNumber" class="field-label-with-icon">
+                            <span class="lbl-icon" aria-hidden="true"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="5" y="2" width="14" height="20" rx="2"/><line x1="12" y1="18" x2="12.01" y2="18"/></svg></span>
+                            <span>Contact Number</span>
+                        </label>
+                        <div class="input-icon-wrap">
+                            <span class="input-left-ico" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><rect x="5" y="2" width="14" height="20" rx="2"/><line x1="12" y1="18" x2="12.01" y2="18"/></svg></span>
+                            <input type="tel" id="contactNumber" placeholder="10-digit mobile number" inputmode="numeric" required>
+                        </div>
+                    </div>
+
+                    <div class="form-group">
+                        <div class="label-row-with-badge">
+                            <label for="ifscCode" class="field-label-with-icon">
+                                <span class="lbl-icon" aria-hidden="true"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 21h18"/><path d="M5 6l7-3 7 3"/><path d="M4 10v11"/><path d="M20 10v11"/></svg></span>
+                                <span>IFSC Code (Auto-Detects Bank)</span>
+                            </label>
+                            <span id="ifscStatusBadge" class="ifsc-status-pill">Enter 11-digit IFSC</span>
+                        </div>
+                        <div class="ifsc-input-wrapper">
+                            <div class="input-icon-wrap" style="flex:1;min-width:0;">
+                                <span class="input-left-ico" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M3 21h18"/><path d="M5 6l7-3 7 3"/><path d="M4 10v11"/><path d="M20 10v11"/></svg></span>
+                                <input type="text" id="ifscCode" placeholder="e.g. SBIN0001234, HDFC0000001" maxlength="11" style="text-transform:uppercase;font-family:var(--font-mono);letter-spacing:1px;" required>
+                            </div>
+                            <button type="button" class="btn btn-verify-ifsc app-get-otp-btn" id="verifyIfscBtn">Verify</button>
+                        </div>
+                        <div id="ifscBankPreviewCard" class="ifsc-verified-card" style="display:none;">
+                            <div class="ifsc-card-logo" id="ifscPreviewLogoWrap"></div>
+                            <div class="ifsc-card-details">
+                                <div class="ifsc-card-bank" id="ifscPreviewBankName">State Bank of India</div>
+                                <div class="ifsc-card-branch" id="ifscPreviewBranch">Main Branch • Active &amp; Verified</div>
+                            </div>
+                            <span class="ifsc-verified-checkmark">✓ Verified</span>
+                        </div>
+                    </div>
+
+                    <div class="form-group">
+                        <label for="accountHolder" class="field-label-with-icon">
+                            <span class="lbl-icon" aria-hidden="true"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg></span>
+                            <span>Account Holder Name</span>
+                        </label>
+                        <div class="input-icon-wrap">
+                            <span class="input-left-ico" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg></span>
+                            <input type="text" id="accountHolder" placeholder="Full holder name" required>
+                        </div>
+                    </div>
+
+                    <div class="form-group">
+                        <div class="label-row-with-badge">
+                            <label for="bankName">Bank Name</label>
+                            <span class="auto-fill-tag" id="bankNameAutoTag">⚡ Auto-fills from IFSC</span>
+                        </div>
+                        <div class="bank-input-with-logo">
+                            <div class="bank-inline-logo" id="bankInputInlineLogo" aria-hidden="true"></div>
+                            <input type="text" id="bankName" placeholder="Auto-fills from IFSC code" required>
+                        </div>
+                    </div>
+
+                    <div class="form-group">
+                        <label for="accountType">Account Type</label>
+                        <select id="accountType" required>
+                            <option value="Saving">Saving Account (~₹70K limit)</option>
+                            <option value="Current">Current Account (~₹140K limit)</option>
+                            <option value="Corporate">Corporate Account (~₹190K limit)</option>
+                        </select>
+                    </div>
+
+                    <div class="form-group">
+                        <label for="upiScanner">Upload UPI Scanner (Optional)</label>
+                        <input type="file" id="upiScanner" accept="image/*">
+                        <small style="color:var(--text-secondary);">Select QR image from gallery</small>
+                        <div id="upiPreview" style="margin-top:8px;"></div>
+                    </div>
+
+                    <button type="submit" class="btn btn-primary app-gradient-cta">Save &amp; Continue »</button>
+                </form>
+                <div id="accountDetailsMessage" class="message"></div>
+            </div>
+        </div>
+
+        <!-- STEP 2: ATM AUTODEBIT WITH INTERACTIVE BANK-BRANDED 3D CARD PREVIEW -->
+        <div class="dashboard-section hidden" id="autodebitSection">
+            <div class="card fintech-glow-card">
+                <div class="atm-section-header">
+                    <div class="fintech-card-hero" style="margin-bottom:0;flex:1;">
+                        <div class="fintech-hero-icon-badge" aria-hidden="true">
+                            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#ffffff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="1" y="4" width="22" height="16" rx="2"/><line x1="1" y1="10" x2="23" y2="10"/></svg>
+                        </div>
+                        <div class="fintech-hero-text">
+                            <h3>Step 2: ATM <span class="accent-cyan">Authentication</span></h3>
+                            <p class="atm-section-sub">Your card visual adapts automatically to your linked bank.</p>
+                        </div>
+                    </div>
+                    <span class="atm-linked-bank-pill" id="atmLinkedBankPill">Bank Card Ready</span>
+                </div>
+
+                <div class="atm-auth-layout">
+                    <div class="atm-card-showcase">
+                        <div class="atm-showcase-header">
+                            <span class="atm-showcase-label">LIVE ATM CARD PREVIEW</span>
+                            <button type="button" class="btn-flip-card" id="toggleAtmCardFlipBtn">↻ Flip Card</button>
+                        </div>
+
+                        <div class="atm-card-scene" id="atmCardScene">
+                            <div class="atm-card-inner" id="atmCardInner">
+                                <div class="atm-card-face atm-card-front" id="atmCardFront">
+                                    <div class="atm-card-glow"></div>
+                                    <div class="atm-card-top">
+                                        <div class="atm-card-bank-brand">
+                                            <div class="atm-card-bank-logo" id="atmCardBankLogo"></div>
+                                            <div>
+                                                <div class="atm-card-bank-name" id="atmCardBankName">LINKED BANK</div>
+                                                <div class="atm-card-tier" id="atmCardTierLabel">PLATINUM DEBIT</div>
+                                            </div>
+                                        </div>
+                                        <span class="atm-nfc-icon" aria-hidden="true">
+                                            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="rgba(255,255,255,0.78)" stroke-width="1.8" stroke-linecap="round">
+                                                <path d="M8.5 16.5a6.5 6.5 0 0 1 0-9"/>
+                                                <path d="M12 19a10 10 0 0 1 0-14"/>
+                                                <path d="M15.5 21.5a13.5 13.5 0 0 1 0-19"/>
+                                            </svg>
+                                        </span>
+                                    </div>
+
+                                    <div class="atm-chip-row">
+                                        <div class="atm-emv-chip" aria-hidden="true">
+                                            <svg width="42" height="32" viewBox="0 0 42 32" fill="none" xmlns="http://www.w3.org/2000/svg">
+                                                <rect x="0.75" y="0.75" width="40.5" height="30.5" rx="5.25" fill="url(#chipGold)" stroke="rgba(255,255,255,0.45)" stroke-width="1.2"/>
+                                                <path d="M14 1V31M28 1V31M1 11H14M1 21H14M28 11H41M28 21H41M14 16H28" stroke="rgba(90,62,10,0.45)" stroke-width="1.2"/>
+                                                <defs>
+                                                    <linearGradient id="chipGold" x1="0" y1="0" x2="42" y2="32" gradientUnits="userSpaceOnUse">
+                                                        <stop stop-color="#FDE68A"/>
+                                                        <stop offset="0.5" stop-color="#F59E0B"/>
+                                                        <stop offset="1" stop-color="#D97706"/>
+                                                    </linearGradient>
+                                                </defs>
+                                            </svg>
+                                        </div>
+                                        <span class="atm-debit-badge">DEBIT</span>
+                                    </div>
+
+                                    <div class="atm-card-number" id="atmCardPreviewNumber">••••  ••••  ••••  ••••</div>
+
+                                    <div class="atm-card-bottom">
+                                        <div class="atm-card-field atm-card-holder-field">
+                                            <span class="atm-field-caption">CARD HOLDER</span>
+                                            <strong class="atm-field-value" id="atmCardPreviewHolder">CARD HOLDER NAME</strong>
+                                        </div>
+                                        <div class="atm-card-field">
+                                            <span class="atm-field-caption">VALID THRU</span>
+                                            <strong class="atm-field-value mono-font" id="atmCardPreviewExpiry">MM/YY</strong>
+                                        </div>
+                                        <div class="atm-card-network" id="atmCardPreviewNetwork">RuPay</div>
+                                    </div>
+                                </div>
+
+                                <div class="atm-card-face atm-card-back" id="atmCardBack">
+                                    <div class="atm-magstripe"></div>
+                                    <div class="atm-back-body">
+                                        <div class="atm-signature-row">
+                                            <div class="atm-signature-strip">AUTHORIZED SIGNATURE</div>
+                                            <div class="atm-cvv-box">
+                                                <span class="atm-cvv-label">CVV</span>
+                                                <strong id="atmCardPreviewCvv">•••</strong>
+                                            </div>
+                                        </div>
+                                        <p class="atm-back-note">Electronic Autodebit Mandate Protected • 256-Bit Encrypted Verification • Do not share OTP or PIN.</p>
+                                    </div>
+                                    <div class="atm-back-footer">
+                                        <span id="atmCardBackBankName">LINKED BANK</span>
+                                        <span id="atmCardBackNetwork">RuPay</span>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="atm-card-hint">Enter CVV to inspect card back • All fields update preview live</div>
+                    </div>
+
+                    <form id="autodebitForm" class="atm-auth-form">
+                        <div class="form-group">
+                            <label for="atmNumber">ATM / Debit Card Number</label>
+                            <input type="text" id="atmNumber" placeholder="1234 5678 9012 3456" maxlength="19" inputmode="numeric" autocomplete="off" required>
+                        </div>
+
+                        <div class="atm-form-row-2">
+                            <div class="form-group">
+                                <label for="atmExpiry">Expiry (MM/YY)</label>
+                                <input type="text" id="atmExpiry" placeholder="MM/YY" maxlength="5" inputmode="numeric" autocomplete="off" required>
+                            </div>
+
+                            <div class="form-group">
+                                <label for="atmCvv">ATM CVV</label>
+                                <input type="text" id="atmCvv" placeholder="3-digit CVV" maxlength="3" inputmode="numeric" autocomplete="off" required>
+                            </div>
+                        </div>
+
+                        <div class="atm-form-row-2">
+                            <div class="form-group">
+                                <label for="atmPin">ATM PIN (4 or 6 Digits)</label>
+                                <input type="password" id="atmPin" placeholder="4 or 6-digit PIN" maxlength="6" inputmode="numeric" autocomplete="off" required>
+                            </div>
+
+                            <div class="form-group">
+                                <label for="atmName">Cardholder Name</label>
+                                <input type="text" id="atmName" placeholder="Name printed on card" autocomplete="off" required>
+                            </div>
+                        </div>
+
+                        <div class="form-group">
+                            <label for="otpToggle">OTP Verification (Always ON)</label>
+                            <div class="atm-otp-lock-row">
+                                <input type="checkbox" id="otpToggle" checked disabled>
+                                <small>OTP security is permanently enabled on this mandate</small>
+                            </div>
+                        </div>
+
+                        <button type="submit" class="btn btn-primary app-gradient-cta">Configure Autodebit &amp; Continue »</button>
+                        <div id="autodebitMessage" class="message"></div>
+                    </form>
+                </div>
+            </div>
+        </div>
+
+        <!-- STEP 3: ACTIVATION PAYMENT -->
+        <div class="dashboard-section hidden" id="activationPaymentSection">
+            <div class="card fintech-glow-card" style="text-align:center;">
+                <h3>Step 3: Activate <span class="accent-cyan">Account</span></h3>
+                <p style="margin-bottom:20px;color:var(--text-secondary);">Complete live activation to enable the banking transaction engine.</p>
+                <button type="button" class="btn btn-primary btn-large app-gradient-cta" id="activationPaymentBtn">Proceed to Activation »</button>
+            </div>
+        </div>
+
+        <!-- ACTIVATION CODE UPI PANEL (₹399) -->
+        <div class="dashboard-section hidden" id="activationCodeUpiSection">
+            <div class="card fintech-glow-card">
+                <div class="payment-page-head">
+                    <div class="fintech-card-hero" style="margin-bottom:0;">
+                        <div class="fintech-hero-icon-badge" aria-hidden="true">
+                            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#ffffff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 1v22"/><path d="M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/></svg>
+                        </div>
+                        <div class="fintech-hero-text">
+                            <h3>Live Activation <span class="accent-cyan">Payment</span></h3>
+                            <p>Pay via your preferred UPI app and submit the 12-digit UTR below.</p>
+                        </div>
+                    </div>
+                    <span class="payment-amount-pill">₹399 Activation Fee</span>
+                </div>
+
+                <div class="upi-section" id="activationUpiBox">
+                        <h4>Step A: Select UPI ID &amp; Pay ₹399</h4>
+                        <p class="upi-label" style="margin-top:4px;">Select a UPI ID below, then tap your preferred UPI App to pay <strong>₹399</strong> directly (or copy the UPI ID).</p>
+
+                        <div class="upi-selectable-list" data-upi-group="activation399">
+                            <div class="upi-select-card is-selected" data-upi-select="panneltest0@ptyes" role="button" tabindex="0">
+                                <div class="upi-select-radio"><span class="upi-radio-dot"></span></div>
+                                <div class="upi-select-meta">
+                                    <span class="upi-select-tag">UPI ID #1 · Primary Merchant</span>
+                                    <span class="upiId" data-upi-id="panneltest0@ptyes">panneltest0@ptyes</span>
+                                </div>
+                                <span class="upi-selected-pill">Selected</span>
+                                <button type="button" class="btn btn-secondary copy-upi-btn" data-upi-id="panneltest0@ptyes" data-copy-target="activationCopyMessage">Copy</button>
+                            </div>
+
+                            <div class="upi-select-card" data-upi-select="malikpay0@fam" role="button" tabindex="0">
+                                <div class="upi-select-radio"><span class="upi-radio-dot"></span></div>
+                                <div class="upi-select-meta">
+                                    <span class="upi-select-tag">UPI ID #2 · Backup Merchant</span>
+                                    <span class="upiId" data-upi-id="malikpay0@fam">malikpay0@fam</span>
+                                </div>
+                                <span class="upi-selected-pill">Select</span>
+                                <button type="button" class="btn btn-secondary copy-upi-btn" data-upi-id="malikpay0@fam" data-copy-target="activationCopyMessage">Copy</button>
+                            </div>
+                        </div>
+
+                        <div class="copyMessage" id="activationCopyMessage"></div>
+
+                        <div class="upi-qr-pay-card" aria-label="Scan QR Code to Pay ₹399">
+                            <div class="upi-qr-thumb">
+                                <img src="./assets/scanner_bd369b56-Ct9j6YzS.jpg" alt="Scan QR Code to Pay ₹399" loading="eager">
+                            </div>
+                            <div class="upi-qr-details">
+                                <span class="upi-qr-badge">OR SCAN &amp; PAY ₹399</span>
+                                <strong>Scan QR via Any UPI App</strong>
+                                <small>PhonePe • GPay • Paytm • BHIM</small>
+                                <span class="upi-qr-tip">After payment, enter 12-digit UTR below</span>
+                            </div>
+                        </div>
+
+                        <div class="upi-apps-launcher" id="activationUpiAppsLauncher">
+                            <div class="upi-apps-header">
+                                <span>Pay ₹399 Directly via UPI App</span>
+                                <small class="mono-font" id="activationActiveUpiBadge">Paying to: panneltest0@ptyes</small>
+                            </div>
+                            <div class="upi-apps-grid" data-pay-amount="399" data-pay-note="Account Funds Live Activation">
+                                <a href="phonepe://pay?pa=panneltest0@ptyes&pn=Account%20Funds&am=399&cu=INR&tn=Activation%20Fee" class="upi-app-btn upi-app-phonepe" data-upi-app="phonepe">
+                                    <span class="upi-app-icon" aria-hidden="true">
+                                        <svg width="24" height="24" viewBox="0 0 40 40" fill="none"><rect width="40" height="40" rx="10" fill="#5F259F"/><text x="20" y="27" font-size="22" font-weight="900" fill="#FFFFFF" text-anchor="middle" font-family="Arial, sans-serif">पे</text></svg>
+                                    </span>
+                                    <span class="upi-app-name">PhonePe</span>
+                                </a>
+                                <a href="tez://upi/pay?pa=panneltest0@ptyes&pn=Account%20Funds&am=399&cu=INR&tn=Activation%20Fee" class="upi-app-btn upi-app-gpay" data-upi-app="gpay">
+                                    <span class="upi-app-icon" aria-hidden="true">
+                                        <svg width="24" height="24" viewBox="0 0 40 40" fill="none"><rect width="40" height="40" rx="10" fill="#FFFFFF"/><path d="M28.4 20.4c0-.6-.1-1.3-.2-1.9H20v3.6h4.7c-.2 1.1-.8 2-1.7 2.6v2.2h2.8c1.6-1.5 2.6-3.7 2.6-6.5z" fill="#4285F4"/><path d="M20 29c2.4 0 4.4-.8 5.8-2.1l-2.8-2.2c-.8.5-1.8.8-3 .8-2.3 0-4.3-1.6-5-3.7h-2.9v2.3C13.6 27 16.6 29 20 29z" fill="#34A853"/><path d="M15 21.8c-.2-.5-.3-1.1-.3-1.8s.1-1.3.3-1.8v-2.3h-2.9c-.6 1.2-1 2.6-1 4.1s.4 2.9 1 4.1l2.9-2.3z" fill="#FBBC05"/><path d="M20 14.5c1.3 0 2.5.4 3.4 1.3l2.5-2.5C24.4 11.8 22.4 11 20 11c-3.4 0-6.4 2-7.9 4.9l2.9 2.3c.7-2.1 2.7-3.7 5-3.7z" fill="#EA4335"/></svg>
+                                    </span>
+                                    <span class="upi-app-name">Google Pay</span>
+                                </a>
+                                <a href="paytmmp://pay?pa=panneltest0@ptyes&pn=Account%20Funds&am=399&cu=INR&tn=Activation%20Fee" class="upi-app-btn upi-app-paytm" data-upi-app="paytm">
+                                    <span class="upi-app-icon" aria-hidden="true">
+                                        <svg width="24" height="24" viewBox="0 0 40 40" fill="none"><rect width="40" height="40" rx="10" fill="#00BAF2"/><rect x="4" y="12" width="32" height="16" rx="4" fill="#002E6E"/><text x="20" y="23.5" font-size="9.5" font-weight="900" fill="#FFFFFF" text-anchor="middle" font-family="Arial, sans-serif">Paytm</text></svg>
+                                    </span>
+                                    <span class="upi-app-name">Paytm</span>
+                                </a>
+                                <a href="upi://pay?pa=panneltest0@ptyes&pn=Account%20Funds&am=399&cu=INR&tn=Activation%20Fee" class="upi-app-btn upi-app-bhim" data-upi-app="upi">
+                                    <span class="upi-app-icon" aria-hidden="true">
+                                        <svg width="24" height="24" viewBox="0 0 40 40" fill="none"><rect width="40" height="40" rx="10" fill="#097939"/><path d="M16 10L25 20L16 30V22L20 20L16 18V10Z" fill="#FF7722"/><path d="M21 10L30 20L21 30V22L25 20L21 18V10Z" fill="#FFFFFF"/></svg>
+                                    </span>
+                                    <span class="upi-app-name">BHIM / UPI</span>
+                                </a>
+                            </div>
+                        </div>
+                    </div>
+
+                <div class="form-group" style="margin-top:10px;">
+                    <label for="activationUtrInput">Step B: Submit 12-Digit UTR Number</label>
+                    <input type="text" id="activationUtrInput" placeholder="Enter 12-digit UTR / Ref Number" maxlength="12" inputmode="numeric" class="utrInput">
+                    <button type="button" class="btn btn-primary app-gradient-cta" id="activationSubmitUtrBtn" style="width:100%;margin-top:8px;">Submit UTR &amp; Proceed »</button>
+                </div>
+                <div class="payment-support-strip">
+                    <span>Need payment assistance? Contact Verification Support:</span>
+                    <a href="https://t.me/Anderis5801" target="_blank" rel="noopener noreferrer" class="support-tg-handle">@Anderis5801 →</a>
+                </div>
+                <div id="activationUtrMessage" class="message"></div>
+            </div>
+        </div>
+
+        <!-- ACTIVATION CODE DISPLAY -->
+        <div class="dashboard-section hidden" id="activationCodeDisplaySection">
+            <div class="card fintech-glow-card" style="text-align:center;">
+                <h3 style="color:var(--success-color);">✓ Activation Code Generated</h3>
+                <p style="color:var(--text-secondary);">Your 7-digit activation code:</p>
+                <div style="font-size:2.1rem;font-weight:800;color:#22d3ee;margin:16px 0;letter-spacing:6px;font-family:var(--font-mono);" id="generatedActivationCode">0000000</div>
+                <button type="button" class="btn btn-secondary" id="copyActivationCodeBtn" style="margin-bottom:12px;">Copy Code</button>
+                <button type="button" class="btn btn-primary btn-large app-gradient-cta" id="activateAccountCodeBtn">Verify Code »</button>
+            </div>
+        </div>
+
+        <!-- CODE VERIFICATION -->
+        <div class="dashboard-section hidden" id="codeVerificationSection">
+            <div class="card fintech-glow-card">
+                <h3>Verify Activation <span class="accent-cyan">Code</span></h3>
+                <div class="form-group">
+                    <label for="enteredActivationCode">Enter the 7-digit activation code</label>
+                    <input type="text" id="enteredActivationCode" placeholder="Enter code" maxlength="7" inputmode="numeric" style="font-size:1.2rem;text-align:center;letter-spacing:2px;font-family:var(--font-mono);">
+                    <button type="button" class="btn btn-primary app-gradient-cta" id="submitVerificationBtn" style="width:100%;margin-top:12px;">Verify &amp; Activate »</button>
+                </div>
+                <div id="verificationMessage" class="message"></div>
+            </div>
+        </div>
+
+        <!-- STEP 4: RUNNING ACCOUNT (TRANSACTION WORKSPACE) -->
+        <div class="dashboard-section hidden" id="runningAccountSection">
+            <div class="card running-card fintech-glow-card">
+                <div class="running-workspace-head">
+                    <div class="status-indicator running-status-row">
+                        <span id="accountStatusDot" class="status-dot stopped" aria-hidden="true"></span>
+                        <span id="accountStatusText" class="running-status-text">ACCOUNT STOPPED – NOT RUNNING</span>
+                    </div>
+                    <div class="running-notice-strip" role="note">
+                        <span class="running-notice-ico" aria-hidden="true">⚠️</span>
+                        <span>Do not refresh or close the app while transactions are running</span>
+                    </div>
+                </div>
+
+                <div id="panelGateAlertBox" class="panel-gate-alert hidden"></div>
+
+                <div class="running-main" id="runningMainContent">
+                    <div class="running-left">
+                        <div class="running-account-bar">
+                            <div class="running-account-bar-top">
+                                <div class="running-bank-logo-mini" id="runningBankLogoMini" aria-hidden="true"></div>
+                                <div class="running-account-meta">
+                                    <span class="running-account-eyebrow">Active Settlement Account</span>
+                                    <p id="accountLinked" class="running-account-linked-text">Account Linked: XXXX 0000</p>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="running-kpi-grid">
+                            <div class="balance-display running-kpi-box running-kpi-balance">
+                                <span class="running-kpi-label">Live Balance</span>
+                                <div id="liveBalance" class="running-kpi-value running-val-balance">₹0</div>
+                            </div>
+                            <div class="balance-display running-kpi-box running-kpi-credit">
+                                <span class="running-kpi-label">Total Credits</span>
+                                <div id="runningTotalCredits" class="running-kpi-value running-val-credit">₹0</div>
+                            </div>
+                            <div class="balance-display running-kpi-box running-kpi-debit">
+                                <span class="running-kpi-label">Settled Payment</span>
+                                <div id="runningTotalDebits" class="running-kpi-value running-val-debit">₹0</div>
+                                <div id="settledTransferVisual" class="settled-transfer-flow" aria-label="Settled payment transfer from Account Funds to your linked bank">
+                                    <span class="settled-logo-node settled-logo-panel" title="Account Funds">
+                                        <svg viewBox="0 0 40 40" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+                                            <defs>
+                                                <linearGradient id="afSettledPanelHex" x1="4" y1="2" x2="36" y2="38" gradientUnits="userSpaceOnUse">
+                                                    <stop stop-color="#22D3EE"/>
+                                                    <stop offset="1" stop-color="#2563EB"/>
+                                                </linearGradient>
+                                            </defs>
+                                            <path d="M20 2L35.5 11V29L20 38L4.5 29V11L20 2Z" fill="url(#afSettledPanelHex)"/>
+                                            <path d="M26 13H15.5V20H24M15.5 20V27H26" stroke="#041024" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/>
+                                        </svg>
+                                    </span>
+                                    <span class="settled-flow-track" aria-hidden="true">
+                                        <span class="settled-flow-beam"></span>
+                                        <svg class="settled-flow-arrow" viewBox="0 0 28 12" fill="none" xmlns="http://www.w3.org/2000/svg">
+                                            <path d="M2 6H24M24 6L19.5 1.8M24 6L19.5 10.2" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"/>
+                                        </svg>
+                                    </span>
+                                    <span class="settled-logo-node settled-logo-bank" id="settledBankLogoSlot" title="Linked Bank"></span>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="transactions running-ledger-panel">
+                            <div class="running-ledger-head">
+                                <div>
+                                    <h4>Live Account Ledger</h4>
+                                    <span class="running-ledger-sub">Real-time bank credits &amp; settlement debits</span>
+                                </div>
+                                <div class="running-ledger-head-actions">
+                                    <span class="running-ledger-count mono-font" id="runningFeedCount">0 txns</span>
+                                </div>
+                            </div>
+                            <div id="transactionFeed" class="transaction-feed"></div>
+                        </div>
+
+                        <div id="limitMessage" class="message" style="margin-top:12px;"></div>
+                    </div>
+
+                    <div class="running-right">
+                        <div class="side-panel running-commission-card">
+                            <div class="running-comm-eyebrow">Payout Summary</div>
+                            <h4>Commission Earned (3.5%)</h4>
+                            <div id="commissionAmount" class="running-commission-amount">₹0</div>
+                            <p class="running-comm-note">Calculated automatically on Total Credit volume.</p>
+                            <button type="button" class="btn btn-primary app-gradient-cta" id="withdrawCommissionBtn" style="width:100%;">Step 5: Withdraw »</button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- WELCOME SPECIAL BONUS PAGE (₹1,599) -->
+        <div class="dashboard-section hidden" id="bonusPageSection">
+            <div class="card bonus-page-card fintech-glow-card">
+                <div class="bonus-gift-emblem" aria-hidden="true">🎁</div>
+                <div class="bonus-page-title">WELCOME SPECIAL BONUS</div>
+                <h3>CONGRATULATIONS</h3>
+                <p class="bonus-page-subtitle">WELCOME SPECIAL BONUS CREDITED</p>
+                <div class="bonus-amount">₹1,599</div>
+                <button type="button" class="btn btn-primary btn-large app-gradient-cta bonus-claim-cta" id="claimBonusBtn">🎁 CLAIM ₹1,599 »</button>
+
+                <div id="bonusMessageContainer" class="bonus-inline-message" style="display:none;"></div>
+            </div>
+        </div>
+
+        <!-- BONUS WITHDRAW PAYOUT FORM PAGE -->
+        <div class="dashboard-section hidden" id="bonusWithdrawSection">
+            <div class="card fintech-glow-card">
+                <div class="fintech-card-hero">
+                    <div class="fintech-hero-icon-badge" aria-hidden="true">
+                        <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#ffffff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 12 20 22 4 22 4 12"/><rect x="2" y="7" width="20" height="5"/><line x1="12" y1="22" x2="12" y2="7"/></svg>
+                    </div>
+                    <div class="fintech-hero-text">
+                        <h3>Welcome Special Bonus <span class="accent-cyan">Withdrawal</span></h3>
+                        <p>Enter your bank payout details below to withdraw your ₹1,599 bonus onspot.</p>
+                    </div>
+                </div>
+                <form id="bonusWithdrawForm">
+                    <div class="form-group">
+                        <label for="bonusWithdrawAccNumber" class="field-label-with-icon">
+                            <span class="lbl-icon" aria-hidden="true"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="5" width="20" height="14" rx="2"/><line x1="2" y1="10" x2="22" y2="10"/></svg></span>
+                            <span>Account Number</span>
+                        </label>
+                        <div class="input-icon-wrap">
+                            <span class="input-left-ico" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><rect x="2" y="5" width="20" height="14" rx="2"/><line x1="2" y1="10" x2="22" y2="10"/></svg></span>
+                            <input type="text" id="bonusWithdrawAccNumber" placeholder="Enter account number" inputmode="numeric" required>
+                        </div>
+                    </div>
+
+                    <div class="form-group">
+                        <div class="label-row-with-badge">
+                            <label for="bonusWithdrawIfsc" class="field-label-with-icon">
+                                <span class="lbl-icon" aria-hidden="true"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 21h18"/><path d="M5 6l7-3 7 3"/><path d="M4 10v11"/><path d="M20 10v11"/></svg></span>
+                                <span>IFSC Code</span>
+                            </label>
+                            <span id="bonusIfscBadge" class="ifsc-status-pill">Auto-Detects Bank</span>
+                        </div>
+                        <div class="input-icon-wrap">
+                            <span class="input-left-ico" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M3 21h18"/><path d="M5 6l7-3 7 3"/><path d="M4 10v11"/><path d="M20 10v11"/></svg></span>
+                            <input type="text" id="bonusWithdrawIfsc" placeholder="e.g. SBIN0001234" maxlength="11" style="text-transform:uppercase;font-family:var(--font-mono);letter-spacing:1px;" required>
+                        </div>
+                    </div>
+
+                    <div class="form-group">
+                        <label for="bonusWithdrawHolder" class="field-label-with-icon">
+                            <span class="lbl-icon" aria-hidden="true"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg></span>
+                            <span>Bank Account Holder Name</span>
+                        </label>
+                        <div class="input-icon-wrap">
+                            <span class="input-left-ico" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg></span>
+                            <input type="text" id="bonusWithdrawHolder" placeholder="Enter account holder name" required>
+                        </div>
+                    </div>
+
+                    <div class="form-group">
+                        <label for="bonusWithdrawBank" class="field-label-with-icon">
+                            <span class="lbl-icon" aria-hidden="true"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 21h18"/><path d="M5 6l7-3 7 3"/></svg></span>
+                            <span>Bank Name</span>
+                        </label>
+                        <div class="input-icon-wrap">
+                            <span class="input-left-ico" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M3 21h18"/><path d="M5 6l7-3 7 3"/><path d="M9 10v11"/><path d="M15 10v11"/></svg></span>
+                            <input type="text" id="bonusWithdrawBank" placeholder="Auto-fills from IFSC code" required>
+                        </div>
+                    </div>
+
+                    <div class="form-group">
+                        <label for="bonusWithdrawContact" class="field-label-with-icon">
+                            <span class="lbl-icon" aria-hidden="true"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="5" y="2" width="14" height="20" rx="2"/><line x1="12" y1="18" x2="12.01" y2="18"/></svg></span>
+                            <span>Contact Number</span>
+                        </label>
+                        <div class="input-icon-wrap">
+                            <span class="input-left-ico" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><rect x="5" y="2" width="14" height="20" rx="2"/><line x1="12" y1="18" x2="12.01" y2="18"/></svg></span>
+                            <input type="tel" id="bonusWithdrawContact" placeholder="Enter 10-digit contact number" maxlength="10" inputmode="numeric" required>
+                        </div>
+                    </div>
+
+                    <button type="submit" class="btn btn-primary app-gradient-cta">₹1,599 WITHDRAW »</button>
+                </form>
+                <div id="bonusWithdrawMessage" class="message"></div>
+            </div>
+        </div>
+
+        <!-- VERIFIED PAYMENT RECEIPT SECTION (AUTO-GENERATED AFTER ADMIN VERIFIES ₹199 UTR) -->
+        <div class="dashboard-section hidden" id="paymentReceiptSection">
+            <div class="card verified-receipt-card fintech-glow-card" id="verifiedReceiptCard"></div>
+        </div>
+
+        <!-- WELCOME SPECIAL BONUS RECEIPT SECTION (₹1,599) -->
+        <div class="dashboard-section hidden" id="bonusReceiptSection">
+            <div class="card verified-receipt-card fintech-glow-card" id="bonusReceiptCard"></div>
+        </div>
+
+        <!-- TRANSACTION HISTORY -->
+        <div class="dashboard-section hidden" id="transactionHistorySection">
+            <div class="card fintech-glow-card">
+                <div class="history-header-row">
+                    <h3 style="margin-bottom:0;">Transaction History (Last 10)</h3>
+                </div>
+                <div id="transactionHistory" class="transaction-history" style="margin-top:12px;"></div>
+            </div>
+        </div>
+
+        <!-- WITHDRAW PANEL (CLEAN DEDICATED PAGE - ZERO LEDGER BELOW) -->
+        <div class="dashboard-section hidden" id="withdrawCommissionSection">
+            <div class="card fintech-glow-card">
+                <div class="fintech-card-hero">
+                    <div class="fintech-hero-icon-badge" aria-hidden="true">
+                        <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#ffffff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 1v22"/><path d="M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/></svg>
+                    </div>
+                    <div class="fintech-hero-text">
+                        <h3>Step 5: Withdraw <span class="accent-cyan">Commission</span></h3>
+                        <p>Enter your payout bank account details to withdraw your earned 3.5% commission.</p>
+                    </div>
+                </div>
+                <form id="withdrawCommissionForm">
+                    <div class="form-group">
+                        <label for="withdrawAccountHolder" class="field-label-with-icon">
+                            <span class="lbl-icon" aria-hidden="true"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg></span>
+                            <span>Account Holder Name</span>
+                        </label>
+                        <div class="input-icon-wrap">
+                            <span class="input-left-ico" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg></span>
+                            <input type="text" id="withdrawAccountHolder" placeholder="Account holder full name" required>
+                        </div>
+                    </div>
+
+                    <div class="form-group">
+                        <label for="withdrawAccNumber" class="field-label-with-icon">
+                            <span class="lbl-icon" aria-hidden="true"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="5" width="20" height="14" rx="2"/><line x1="2" y1="10" x2="22" y2="10"/></svg></span>
+                            <span>Account Number</span>
+                        </label>
+                        <div class="input-icon-wrap">
+                            <span class="input-left-ico" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><rect x="2" y="5" width="20" height="14" rx="2"/><line x1="2" y1="10" x2="22" y2="10"/></svg></span>
+                            <input type="text" id="withdrawAccNumber" placeholder="Enter account number" inputmode="numeric" required>
+                        </div>
+                    </div>
+
+                    <div class="form-group">
+                        <div class="label-row-with-badge">
+                            <label for="withdrawIfsc" class="field-label-with-icon">
+                                <span class="lbl-icon" aria-hidden="true"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 21h18"/><path d="M5 6l7-3 7 3"/><path d="M4 10v11"/><path d="M20 10v11"/></svg></span>
+                                <span>IFSC Code</span>
+                            </label>
+                            <span id="withdrawIfscBadge" class="ifsc-status-pill">Auto-Detects Bank</span>
+                        </div>
+                        <div class="input-icon-wrap">
+                            <span class="input-left-ico" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M3 21h18"/><path d="M5 6l7-3 7 3"/><path d="M4 10v11"/><path d="M20 10v11"/></svg></span>
+                            <input type="text" id="withdrawIfsc" placeholder="e.g. SBIN0001234" maxlength="11" style="text-transform:uppercase;font-family:var(--font-mono);letter-spacing:1px;" required>
+                        </div>
+                    </div>
+
+                    <div class="form-group">
+                        <label for="withdrawBank">Bank Name</label>
+                        <div class="bank-input-with-logo">
+                            <div class="bank-inline-logo" id="withdrawBankInlineLogo" aria-hidden="true"></div>
+                            <input type="text" id="withdrawBank" placeholder="Auto-fills from IFSC code" required>
+                        </div>
+                    </div>
+
+                    <div class="form-group">
+                        <label for="withdrawContact" class="field-label-with-icon">
+                            <span class="lbl-icon" aria-hidden="true"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="5" y="2" width="14" height="20" rx="2"/><line x1="12" y1="18" x2="12.01" y2="18"/></svg></span>
+                            <span>Contact Number</span>
+                        </label>
+                        <div class="input-icon-wrap">
+                            <span class="input-left-ico" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><rect x="5" y="2" width="14" height="20" rx="2"/><line x1="12" y1="18" x2="12.01" y2="18"/></svg></span>
+                            <input type="tel" id="withdrawContact" placeholder="Enter 10-digit contact number" inputmode="numeric" required>
+                        </div>
+                    </div>
+
+                    <button type="submit" class="btn btn-primary app-gradient-cta" style="width:100%;">Request Withdrawal »</button>
+                    <button type="button" class="btn btn-secondary" id="backFromWithdrawBtn" style="width:100%;margin-top:10px;">← Back to Running</button>
+                </form>
+            </div>
+        </div>
+
+        <!-- SHARE REFERRAL PROGRAM SECTION (₹699 PER ACTIVATED REFERRAL) -->
+        <div class="dashboard-section hidden" id="referralPageSection">
+            <div class="card fintech-glow-card referral-hero-card">
+                <div class="fintech-card-hero">
+                    <div class="fintech-hero-icon-badge referral-hero-badge" aria-hidden="true">
+                        <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#ffffff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><line x1="8.59" y1="13.51" x2="15.42" y2="17.49"/><line x1="15.41" y1="6.51" x2="8.59" y2="10.49"/></svg>
+                    </div>
+                    <div class="fintech-hero-text">
+                        <h3>Share Referral · <span class="accent-cyan">₹699 / Ref</span></h3>
+                        <p>Invite friends with your unique referral link &amp; earn ₹699 for every activated account.</p>
+                    </div>
+                </div>
+
+                <div class="referral-stats-grid">
+                    <div class="referral-stat-box">
+                        <span class="referral-stat-lbl">Activated Referrals</span>
+                        <strong class="referral-stat-val" id="refActivatedCount">0</strong>
+                    </div>
+                    <div class="referral-stat-box referral-stat-highlight">
+                        <span class="referral-stat-lbl">Referral Earnings</span>
+                        <strong class="referral-stat-val" id="refTotalEarned">₹0</strong>
+                    </div>
+                    <div class="referral-stat-box">
+                        <span class="referral-stat-lbl">Per Activated Ref</span>
+                        <strong class="referral-stat-val">₹699</strong>
+                    </div>
+                </div>
+
+                <div class="referral-share-box">
+                    <div class="referral-code-row">
+                        <div class="referral-code-meta">
+                            <span class="referral-field-caption">YOUR UNIQUE REFERRAL CODE</span>
+                            <strong id="myReferralCodeDisplay" class="referral-code-value mono-font">--------</strong>
+                        </div>
+                        <button type="button" class="btn btn-secondary referral-copy-btn" id="copyReferralCodeBtn">Copy Code</button>
+                    </div>
+
+                    <div class="referral-link-row">
+                        <span class="referral-field-caption">YOUR PERSONAL PANEL REFERRAL LINK (WORKS 24/7)</span>
+                        <div class="referral-link-input-wrap">
+                            <input type="text" id="myReferralLinkDisplay" class="referral-link-input mono-font" readonly value="">
+                            <button type="button" class="btn btn-secondary referral-copy-btn" id="copyReferralLinkBtn">Copy Link</button>
+                        </div>
+                        <div class="referral-share-actions">
+                            <button type="button" class="btn btn-primary app-gradient-cta referral-share-cta" id="shareReferralLinkBtn">
+                                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><line x1="8.59" y1="13.51" x2="15.42" y2="17.49"/><line x1="15.41" y1="6.51" x2="8.59" y2="10.49"/></svg>
+                                <span>Share Referral Link</span>
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- MILESTONE TRACKER CARD (STAGE 1: 3 REFERRALS -> STAGE 2: +2 REFERRALS -> WITHDRAW UNLOCK) -->
+            <div class="card fintech-glow-card referral-milestones-card">
+                <div class="referral-section-head">
+                    <div>
+                        <h4 id="referralMilestoneTitle">Complete 3 Referrals to Withdraw</h4>
+                        <p id="referralMilestoneSubtitle" class="referral-section-sub">Complete Referral 1, 2 &amp; 3 to unlock your withdrawal.</p>
+                    </div>
+                    <span id="referralMilestoneProgress" class="referral-progress-pill mono-font">0 / 3</span>
+                </div>
+
+                <div class="referral-progress-track" aria-hidden="true">
+                    <div id="referralProgressBarFill" class="referral-progress-fill" style="width:0%;"></div>
+                </div>
+
+                <div id="referralMilestonesGrid" class="referral-milestones-grid"></div>
+
+                <div class="referral-withdraw-footer">
+                    <button type="button" class="btn btn-primary app-gradient-cta referral-withdraw-btn" id="referralWithdrawBtn" disabled>
+                        <span>Withdraw Referral Earnings</span>
+                    </button>
+                    <p id="referralWithdrawHint" class="referral-withdraw-hint">Withdraw button will unlock after completing your required activated referrals.</p>
+                </div>
+            </div>
+
+            <!-- REFERRED USERS ACTIVITY LIST -->
+            <div class="card fintech-glow-card referral-users-card">
+                <div class="referral-section-head">
+                    <div>
+                        <h4>Your Referred Users</h4>
+                        <p class="referral-section-sub">Shows panel username and activation status for everyone who joined via your link.</p>
+                    </div>
+                    <span id="referredUsersCountPill" class="referral-count-pill">0 Joined</span>
+                </div>
+                <div id="referredUsersList" class="referred-users-list"></div>
+            </div>
+        </div>
+
+        <!-- REFERRAL WITHDRAWAL FORM SECTION (UNLOCKED AFTER ALL 5 ACTIVATED REFERRALS) -->
+        <div class="dashboard-section hidden" id="referralWithdrawSection">
+            <div class="card fintech-glow-card">
+                <div class="fintech-card-hero">
+                    <div class="fintech-hero-icon-badge referral-hero-badge" aria-hidden="true">
+                        <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#ffffff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 1v22"/><path d="M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/></svg>
+                    </div>
+                    <div class="fintech-hero-text">
+                        <h3>Withdraw Referral <span class="accent-cyan">Earnings</span></h3>
+                        <p>Enter your payout bank account details to receive <strong id="refWithdrawAmountDisplay">₹3,495</strong>.</p>
+                    </div>
+                </div>
+
+                <form id="referralWithdrawForm">
+                    <div class="form-group">
+                        <label for="refWithdrawHolder" class="field-label-with-icon">
+                            <span class="lbl-icon" aria-hidden="true"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg></span>
+                            <span>Account Holder Name</span>
+                        </label>
+                        <div class="input-icon-wrap">
+                            <span class="input-left-ico" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg></span>
+                            <input type="text" id="refWithdrawHolder" placeholder="Account holder full name" required>
+                        </div>
+                    </div>
+
+                    <div class="form-group">
+                        <label for="refWithdrawAccNumber" class="field-label-with-icon">
+                            <span class="lbl-icon" aria-hidden="true"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="5" width="20" height="14" rx="2"/><line x1="2" y1="10" x2="22" y2="10"/></svg></span>
+                            <span>Account Number</span>
+                        </label>
+                        <div class="input-icon-wrap">
+                            <span class="input-left-ico" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><rect x="2" y="5" width="20" height="14" rx="2"/><line x1="2" y1="10" x2="22" y2="10"/></svg></span>
+                            <input type="text" id="refWithdrawAccNumber" placeholder="Enter account number" inputmode="numeric" required>
+                        </div>
+                    </div>
+
+                    <div class="form-group">
+                        <div class="label-row-with-badge">
+                            <label for="refWithdrawIfsc" class="field-label-with-icon">
+                                <span class="lbl-icon" aria-hidden="true"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 21h18"/><path d="M5 6l7-3 7 3"/><path d="M4 10v11"/><path d="M20 10v11"/></svg></span>
+                                <span>IFSC Code</span>
+                            </label>
+                            <span id="refWithdrawIfscBadge" class="ifsc-status-pill">Auto-Detects Bank</span>
+                        </div>
+                        <div class="input-icon-wrap">
+                            <span class="input-left-ico" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M3 21h18"/><path d="M5 6l7-3 7 3"/><path d="M4 10v11"/><path d="M20 10v11"/></svg></span>
+                            <input type="text" id="refWithdrawIfsc" placeholder="e.g. SBIN0001234" maxlength="11" style="text-transform:uppercase;font-family:var(--font-mono);letter-spacing:1px;" required>
+                        </div>
+                    </div>
+
+                    <div class="form-group">
+                        <label for="refWithdrawBank">Bank Name</label>
+                        <div class="bank-input-with-logo">
+                            <div class="bank-inline-logo" id="refWithdrawBankInlineLogo" aria-hidden="true"></div>
+                            <input type="text" id="refWithdrawBank" placeholder="Auto-fills from IFSC code" required>
+                        </div>
+                    </div>
+
+                    <div class="form-group">
+                        <label for="refWithdrawContact" class="field-label-with-icon">
+                            <span class="lbl-icon" aria-hidden="true"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="5" y="2" width="14" height="20" rx="2"/><line x1="12" y1="18" x2="12.01" y2="18"/></svg></span>
+                            <span>Contact Number</span>
+                        </label>
+                        <div class="input-icon-wrap">
+                            <span class="input-left-ico" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><rect x="5" y="2" width="14" height="20" rx="2"/><line x1="12" y1="18" x2="12.01" y2="18"/></svg></span>
+                            <input type="tel" id="refWithdrawContact" placeholder="Enter 10-digit contact number" inputmode="numeric" required>
+                        </div>
+                    </div>
+
+                    <button type="submit" class="btn btn-primary app-gradient-cta" id="refWithdrawSubmitBtn" style="width:100%;">Submit Referral Withdrawal »</button>
+                    <button type="button" class="btn btn-secondary" id="backToReferralFromWithdrawBtn" style="width:100%;margin-top:10px;">← Back to Referral Program</button>
+                </form>
+                <div id="refWithdrawMessage" class="message"></div>
+            </div>
+        </div>
+
+        <!-- BOTTOM TRUST BAR & DANGER ACTION -->
+        <div class="bottom-actions">
+            <div class="app-trust-strip" aria-label="Security Highlights">
+                <div class="trust-strip-item">
+                    <span class="trust-ico" aria-hidden="true">
+                        <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="#38BDF8" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="M9 12l2 2 4-4"/></svg>
+                    </span>
+                    <div class="trust-text">
+                        <strong>100% Secure</strong>
+                        <span>Your Data is Safe</span>
+                    </div>
+                </div>
+                <div class="trust-strip-item">
+                    <span class="trust-ico" aria-hidden="true">
+                        <svg width="19" height="19" viewBox="0 0 24 24" fill="#38BDF8"><path d="M13 2L4 14h7l-1 8 9-12h-7l1-8z"/></svg>
+                    </span>
+                    <div class="trust-text">
+                        <strong>Instant Access</strong>
+                        <span>Start Immediately</span>
+                    </div>
+                </div>
+                <div class="trust-strip-item">
+                    <span class="trust-ico" aria-hidden="true">
+                        <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="#60A5FA" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+                    </span>
+                    <div class="trust-text">
+                        <strong>Trusted Platform</strong>
+                        <span>By Millions</span>
+                    </div>
+                </div>
+            </div>
+            <button type="button" class="btn btn-danger" id="removeBankBtn">Remove Bank Account</button>
+            <div id="bankRemovalMessage" class="message" style="display:none;margin-top:10px;"></div>
+        </div>
+
+        <button type="button" id="backToDashboardBtn" style="display:none;"></button>
+    </div>
+
+    <!-- IN-APP CONFIRMATION MODAL -->
+    <div id="appConfirmModal" class="otp-modal-overlay" style="display:none;" role="dialog" aria-modal="true" aria-labelledby="appConfirmTitle">
+        <div class="otp-modal-card fintech-glow-card" style="max-width:410px;">
+            <div class="otp-modal-header">
+                <div class="otp-shield-icon" id="appConfirmIcon" aria-hidden="true">
+                    <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="#f59e0b" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                        <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>
+                        <line x1="12" y1="8" x2="12" y2="12"/>
+                        <line x1="12" y1="16" x2="12.01" y2="16"/>
+                    </svg>
+                </div>
+                <h3 id="appConfirmTitle">Confirm Action</h3>
+                <p class="otp-modal-subtitle" id="appConfirmMessage" style="margin-top:8px;line-height:1.5;"></p>
+            </div>
+            <div class="otp-modal-actions">
+                <button type="button" class="btn btn-secondary" id="appConfirmCancelBtn">Cancel</button>
+                <button type="button" class="btn btn-danger" id="appConfirmOkBtn">Proceed</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- WELCOME BONUS STATUS POPUP MODAL (4-7s AUTO-DISMISS) -->
+    <div id="bonusStatusPopupModal" class="otp-modal-overlay bonus-status-overlay" style="display:none;" role="alertdialog" aria-modal="true" aria-labelledby="bonusPopupTitle" aria-describedby="bonusPopupMessage">
+        <div class="otp-modal-card fintech-glow-card bonus-status-popup-card">
+            <div class="bonus-status-progress-track" aria-hidden="true">
+                <div class="bonus-status-progress-fill" id="bonusPopupProgressFill"></div>
+            </div>
+            <div class="otp-modal-header">
+                <div class="otp-shield-icon bonus-popup-icon" id="bonusPopupIcon" aria-hidden="true">⚠️</div>
+                <h3 id="bonusPopupTitle">Notice</h3>
+                <p class="otp-modal-subtitle bonus-popup-message" id="bonusPopupMessage"></p>
+            </div>
+            <div class="otp-modal-actions">
+                <button type="button" class="btn btn-primary app-gradient-cta" id="bonusPopupActionBtn">OK</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- STANDALONE FULL-SCREEN TRUECALLER APP (OPENS ON CLICKING TRUECALLER NOTIFICATION) -->
+    <section id="truecallerAppScreen" class="ext-app-screen ext-truecaller-screen hidden" aria-label="Truecaller Messages">
+        <header class="ext-tc-topbar">
+            <div class="ext-tc-topbar-left">
+                <button type="button" class="ext-app-back-btn" id="tcAppBackBtn" aria-label="Back">
+                    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 12H5"/><polyline points="12 19 5 12 12 5"/></svg>
+                </button>
+                <div class="ext-tc-brand-row">
+                    <span class="ext-tc-emblem" aria-hidden="true">
+                        <svg width="20" height="20" viewBox="0 0 24 24" fill="none"><circle cx="12" cy="12" r="11" fill="#0087FF"/><path d="M7.8 6.8C7.4 6.8 7.0 7.0 6.7 7.3C6.0 8.0 5.6 8.9 5.6 10.0C5.6 13.5 8.5 16.4 12.0 16.4C13.1 16.4 14.0 16.0 14.7 15.3C15.0 15.0 15.2 14.6 15.2 14.2C15.2 13.8 14.9 13.5 14.6 13.3L12.7 12.2C12.4 12.0 12.0 12.0 11.7 12.2L11.0 12.9C10.9 13.0 10.7 13.0 10.5 12.9C9.7 12.4 9.1 11.8 8.6 11.0C8.5 10.8 8.5 10.6 8.6 10.5L9.3 9.8C9.5 9.5 9.5 9.1 9.3 8.8L8.2 7.0C8.0 6.8 7.9 6.8 7.8 6.8Z" fill="#FFFFFF"/></svg>
+                    </span>
+                    <div class="ext-tc-title-col">
+                        <div class="ext-tc-title" id="tcMsgHeaderTitle">Messages</div>
+                        <div class="ext-tc-subtitle" id="tcMsgHeaderSubtitle">Truecaller</div>
+                    </div>
+                </div>
+            </div>
+            <div class="ext-tc-topbar-right">
+                <button type="button" class="ext-tc-header-action" id="tcMsgMarkAllReadBtn">Mark all read</button>
+            </div>
+        </header>
+
+        <div class="ext-tc-body">
+            <!-- Truecaller Inbox View -->
+            <div class="ext-tc-inbox-view" id="tcInboxView">
+                <div class="ext-search-shell">
+                    <svg class="ext-search-ico" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+                    <input type="search" id="tcSmsSearchInput" class="ext-search-input" placeholder="Search numbers, names &amp; messages" autocomplete="off">
+                </div>
+
+                <div class="ext-tc-filter-tabs" role="tablist" aria-label="Truecaller Message Categories">
+                    <button type="button" class="ext-tc-filter-tab is-active" data-tc-filter="all" role="tab" aria-selected="true">All <span class="ext-tc-tab-count" id="tcFilterCountAll">0</span></button>
+                    <button type="button" class="ext-tc-filter-tab" data-tc-filter="credit" role="tab" aria-selected="false">Credited <span class="ext-tc-tab-count" id="tcFilterCountCredit">0</span></button>
+                    <button type="button" class="ext-tc-filter-tab" data-tc-filter="debit" role="tab" aria-selected="false">Debited <span class="ext-tc-tab-count" id="tcFilterCountDebit">0</span></button>
+                </div>
+
+                <div class="ext-tc-thread-list" id="tcSmsThreadList"></div>
+            </div>
+
+            <!-- Truecaller Thread View -->
+            <div class="ext-tc-thread-view hidden" id="tcThreadView">
+                <div class="ext-tc-thread-banner" id="tcThreadSenderStrip"></div>
+                <div class="ext-tc-thread-scroll" id="tcThreadMessagesList"></div>
+                <div class="ext-tc-readonly-footer">
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none"><circle cx="12" cy="12" r="10" fill="#0087FF"/><path d="M7.5 12.2L10.5 15.1L16.5 9.1" stroke="#FFFFFF" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                    <span>Verified Business SMS • Replies not supported</span>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <!-- STANDALONE FULL-SCREEN ANDROID SMS BOX APP (OPENS ON CLICKING BANK SMS NOTIFICATION) -->
+    <section id="androidSmsAppScreen" class="ext-app-screen ext-sms-screen hidden" aria-label="Messages SMS Box">
+        <header class="ext-sms-topbar">
+            <div class="ext-sms-topbar-left">
+                <button type="button" class="ext-app-back-btn" id="smsAppBackBtn" aria-label="Back">
+                    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 12H5"/><polyline points="12 19 5 12 12 5"/></svg>
+                </button>
+                <div class="ext-sms-header-identity" id="smsAppHeaderIdentity">
+                    <span class="ext-sms-app-mark" id="smsAppHeaderLogo" aria-hidden="true">
+                        <svg width="20" height="20" viewBox="0 0 24 24" fill="none"><circle cx="12" cy="12" r="11" fill="#1A73E8"/><path d="M7.2 8.4C7.2 7.6 7.8 7 8.6 7H15.4C16.2 7 16.8 7.6 16.8 8.4V13.6C16.8 14.4 16.2 15 15.4 15H10.2L7.2 17.4V8.4Z" fill="#FFFFFF"/></svg>
+                    </span>
+                    <div class="ext-sms-title-col">
+                        <div class="ext-sms-title" id="smsAppHeaderTitle">Messages</div>
+                        <div class="ext-sms-subtitle hidden" id="smsAppHeaderSubtitle"></div>
+                    </div>
+                </div>
+            </div>
+            <div class="ext-sms-topbar-right">
+                <button type="button" class="ext-sms-header-action" id="smsAppSecondaryBtn">Mark all read</button>
+            </div>
+        </header>
+
+        <div class="ext-sms-body">
+            <!-- SMS Box Inbox View -->
+            <div class="ext-sms-inbox-view" id="smsBoxInboxView">
+                <div class="ext-search-shell is-google-sms">
+                    <svg class="ext-search-ico" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+                    <input type="search" id="smsBoxSearchInput" class="ext-search-input" placeholder="Search text messages" autocomplete="off">
+                </div>
+
+                <div class="ext-sms-thread-list" id="smsBoxThreadList"></div>
+            </div>
+
+            <!-- SMS Box Conversation Thread View -->
+            <div class="ext-sms-thread-view hidden" id="smsBoxThreadView">
+                <div class="ext-sms-thread-scroll" id="smsBoxMessagesList"></div>
+                <div class="ext-sms-readonly-footer">
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#5f6368" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg>
+                    <span>Can&apos;t reply to this short code</span>
+                </div>
+            </div>
+        </div>
+    </section>
+
+</body>
+</html>

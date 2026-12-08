@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">Account Funds</string>
+    <string name="title_activity_main">Account Funds</string>
+    <string name="package_name">com.accountfunds.app</string>
+    <string name="custom_url_scheme">com.accountfunds.app</string>
+</resources>

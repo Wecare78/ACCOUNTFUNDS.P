@@ -6,12 +6,17 @@
   "scripts": {
     "dev": "tsx server.ts",
     "build": "vite build",
+    "build:apk": "vite build --config vite.apk.config.ts",
+    "apk:sync": "npm run build:apk && npx cap sync android",
     "preview": "vite preview",
     "start": "tsx server.ts",
-    "clean": "rm -rf dist server.js",
+    "clean": "rm -rf dist dist-apk server.js",
     "lint": "tsc --noEmit"
   },
   "dependencies": {
+    "@capacitor/android": "^7.6.11",
+    "@capacitor/cli": "^7.6.11",
+    "@capacitor/core": "^7.6.11",
     "@firebase/eslint-plugin-security-rules": "^0.0.2",
     "@google/genai": "^2.4.0",
     "@tailwindcss/vite": "^4.3.3",

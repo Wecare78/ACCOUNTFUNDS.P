@@ -25,6 +25,12 @@ Both the **Customer Portal** (`index.html`, `dashboard.html`) and the **Admin Pa
 > - **Cloud Firestore Live Sync (Default)**: Customer and Admin pages connect directly to Cloud Firestore via official Firebase Web SDK ESM (with automatic long-polling fallback, eager server fetch, and automatic reconnect), so registrations, logins, bank/IFSC links, ATM details, UTRs, approvals, and SMS logs sync across phones and PCs even when AI Studio is off.
 > - **Custom Firebase RTDB Override (Optional)**: Open **Admin Panel → `☁️ Cloud Sync`** and paste your own **Firebase Realtime Database URL** (`https://<your-db>-default-rtdb.firebaseio.com`), or put it permanently into `cloud-config.js` & `admin/cloud-config.js` (`rtdbUrl`).
 
+### Option C: Build Installable Android APK on GitHub (No Android Studio Needed)
+1. Push the full repository (including `.github/workflows/build-apk.yml`, `android/`, `capacitor.config.json`, `vite.apk.config.ts`, `public/`, and root web files) to your GitHub repo (`main` or `master` branch).
+2. GitHub automatically runs the **Build Android APK** workflow on every push—or open your repo **Actions** tab → **Build Android APK** → click **Run workflow**.
+3. Once the green checkmark appears (~2–3 minutes), download **`AccountFunds-Android-APK`** from the workflow run's **Artifacts** section (or download `AccountFunds.apk` directly from **Releases → `latest-apk`**).
+4. Note: The APK bundles only the Customer Portal (`index.html` and `dashboard.html`) and connects live to Cloud Firestore. Keep the Admin Panel (`admin/`) separate on GitHub Pages (`pbackup`).
+
 ## Local Development (Optional Full-Stack Server)
 
 ### Prerequisites

@@ -219,7 +219,11 @@ function isStaticHostOrigin() {
   if (typeof window === 'undefined') return true;
   const proto = window.location.protocol;
   const host = (window.location.hostname || '').toLowerCase();
-  if (proto === 'file:') return true;
+  if (proto === 'file:' || proto === 'capacitor:' || proto === 'ionic:') return true;
+  if (typeof window.Capacitor !== 'undefined' && typeof window.Capacitor.isNativePlatform === 'function' && window.Capacitor.isNativePlatform()) {
+    return true;
+  }
+  if (host === 'localhost' && !window.location.port) return true;
   if (
     host.endsWith('.github.io') ||
     host.endsWith('.pages.dev') ||
