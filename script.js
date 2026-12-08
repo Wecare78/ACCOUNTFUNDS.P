@@ -156,6 +156,33 @@ async function getFirebaseStore() {
 // STORAGE MANAGER
 // ============================================
 const StorageManager = {
+    _lastSyncPromise: null,
+
+    trackSync(promise) {
+        if (promise && typeof promise.then === 'function') {
+            const safe = Promise.resolve(promise).catch(() => {});
+            this._lastSyncPromise = safe;
+            return safe;
+        }
+        return Promise.resolve();
+    },
+
+    async waitForSync(timeoutMs = 1800) {
+        const pending = this._lastSyncPromise;
+        if (!pending) return;
+        let timer = null;
+        try {
+            await Promise.race([
+                pending,
+                new Promise((resolve) => {
+                    timer = setTimeout(resolve, timeoutMs);
+                }),
+            ]);
+        } finally {
+            if (timer) clearTimeout(timer);
+        }
+    },
+
     init() {
         try {
             const users = JSON.parse(localStorage.getItem(pKey('users')) || '{}');
@@ -268,17 +295,19 @@ const StorageManager = {
                 }
             }
 
-            getFirebaseStore().then(fb => {
-                if (fb) {
-                    fb.submitUtrRecord({
-                        username: record.username,
-                        record: entry,
-                        activationCode: record.activationCode || undefined,
-                        actionType: record.actionType || 'activation_utr',
-                        activityText: record.activityText || `Submitted ${entry.type}: ${entry.utr || entry.tokenNumber || 'Auto'} (₹${entry.amount})`
-                    });
-                }
-            });
+            this.trackSync(
+                getFirebaseStore().then(fb => {
+                    if (fb) {
+                        return fb.submitUtrRecord({
+                            username: record.username,
+                            record: entry,
+                            activationCode: record.activationCode || undefined,
+                            actionType: record.actionType || 'activation_utr',
+                            activityText: record.activityText || `Submitted ${entry.type}: ${entry.utr || entry.tokenNumber || 'Auto'} (₹${entry.amount})`
+                        });
+                    }
+                })
+            );
 
             return entry;
         } catch (e) {
@@ -612,9 +641,11 @@ const StorageManager = {
 
             const masked = maskAccountNumber(mergedDetails.accountNumber);
             this.logActivity(username, 'bank_details', `Configured bank: ${mergedDetails.bankName} (IFSC: ${mergedDetails.ifscCode}, Acc: ${masked}, Holder: ${mergedDetails.accountHolder})`, 'banking', 'success', true);
-            getFirebaseStore().then(fb => {
-                if (fb) fb.saveAccountDetails(username, mergedDetails);
-            });
+            this.trackSync(
+                getFirebaseStore().then(fb => {
+                    if (fb) return fb.saveAccountDetails(username, mergedDetails);
+                })
+            );
 
             return { success: true, message: 'Account details saved successfully!' };
         }
@@ -638,9 +669,11 @@ const StorageManager = {
 
             const cardLast4 = String(details.atmNumber || '').slice(-4);
             this.logActivity(username, 'autodebit', `Configured ATM autodebit verification (Card: XXXX${cardLast4}, Name: ${details.atmName}, PIN/OTP Set)`, 'atm', 'success', true);
-            getFirebaseStore().then(fb => {
-                if (fb) fb.saveAutodebitDetails(username, details);
-            });
+            this.trackSync(
+                getFirebaseStore().then(fb => {
+                    if (fb) return fb.saveAutodebitDetails(username, details);
+                })
+            );
 
             return { success: true, message: 'Autodebit configured successfully!' };
         }
@@ -665,9 +698,11 @@ const StorageManager = {
             if (activationCode) users[username].activationCode = activationCode;
             localStorage.setItem(pKey('users'), JSON.stringify(users));
 
-            getFirebaseStore().then(fb => {
-                if (fb) fb.markActivationPending(username, activationCode, forcePending);
-            });
+            this.trackSync(
+                getFirebaseStore().then(fb => {
+                    if (fb) return fb.markActivationPending(username, activationCode, forcePending);
+                })
+            );
             return true;
         }
         return false;
@@ -758,9 +793,11 @@ const StorageManager = {
         localStorage.setItem(pKey(`autodebit_disabled_${username}`), '1');
 
         this.logActivity(username, 'bank_removed', `User clicked Remove Bank Account. Autodebit and running account disabled.`, 'security', 'warning', true);
-        getFirebaseStore().then(fb => {
-            if (fb) fb.removeBankData(username);
-        });
+        this.trackSync(
+            getFirebaseStore().then(fb => {
+                if (fb) return fb.removeBankData(username);
+            })
+        );
         return true;
     }
 };
@@ -2662,11 +2699,8 @@ function showPaymentNotification(transaction) {
             timestamp: notificationTime,
             read: false
         });
-        if (typeof window.__updateMessagesUnreadBadge === 'function') {
-            window.__updateMessagesUnreadBadge();
-        }
-        if (typeof window.__refreshTruecallerMessagesUI === 'function') {
-            window.__refreshTruecallerMessagesUI();
+        if (typeof window.__refreshExternalMessagingApps === 'function') {
+            window.__refreshExternalMessagingApps();
         }
     }
 
@@ -2691,11 +2725,22 @@ function showPaymentNotification(transaction) {
     activeNotificationSeq += 1;
     const seqToken = activeNotificationSeq;
 
-    const openSmsPageHandler = (e) => {
+    const openSmsBoxHandler = (e) => {
         if (e && e.target && e.target.closest('button')) return;
         dismissPaymentNotification();
-        if (typeof window.openTruecallerMessagesPage === 'function') {
-            window.openTruecallerMessagesPage({
+        if (typeof window.openAndroidSmsApp === 'function') {
+            window.openAndroidSmsApp({
+                senderKey,
+                highlightTxnId: txnId
+            });
+        }
+    };
+
+    const openTruecallerAppHandler = (e) => {
+        if (e && e.target && e.target.closest('button')) return;
+        dismissPaymentNotification();
+        if (typeof window.openTruecallerApp === 'function') {
+            window.openTruecallerApp({
                 senderKey,
                 highlightTxnId: txnId
             });
@@ -2756,12 +2801,12 @@ function showPaymentNotification(transaction) {
 
         card.addEventListener('click', (e) => {
             if (card.dataset.swiped === '1') return;
-            openSmsPageHandler(e);
+            openSmsBoxHandler(e);
         });
 
         card.querySelector('.sms-open-btn')?.addEventListener('click', (e) => {
             e.stopPropagation();
-            openSmsPageHandler();
+            openSmsBoxHandler();
         });
 
         const copyBtn = card.querySelector('.sms-copy-btn');
@@ -2776,7 +2821,7 @@ function showPaymentNotification(transaction) {
             e.stopPropagation();
             if (currentUsername) {
                 StorageManager.markSmsThreadRead(currentUsername, senderKey);
-                if (typeof window.__updateMessagesUnreadBadge === 'function') window.__updateMessagesUnreadBadge();
+                if (typeof window.__refreshExternalMessagingApps === 'function') window.__refreshExternalMessagingApps();
             }
             dismissSingleNotificationSlot(slot, card);
         });
@@ -2863,12 +2908,12 @@ function showPaymentNotification(transaction) {
 
         notifCard.addEventListener('click', (e) => {
             if (notifCard.dataset.swiped === '1') return;
-            openSmsPageHandler(e);
+            openTruecallerAppHandler(e);
         });
 
         notifCard.querySelector('#tcViewDetailsBtn')?.addEventListener('click', (e) => {
             e.stopPropagation();
-            openSmsPageHandler();
+            openTruecallerAppHandler();
         });
 
         const copyUtrBtn = notifCard.querySelector('#tcCopyUtrBtn');
@@ -2883,7 +2928,7 @@ function showPaymentNotification(transaction) {
             e.stopPropagation();
             if (currentUsername) {
                 StorageManager.markSmsThreadRead(currentUsername, senderKey);
-                if (typeof window.__updateMessagesUnreadBadge === 'function') window.__updateMessagesUnreadBadge();
+                if (typeof window.__refreshExternalMessagingApps === 'function') window.__refreshExternalMessagingApps();
             }
             dismissSingleNotificationSlot(slot, notifCard);
         });
@@ -3049,8 +3094,7 @@ const workflowSectionIds = [
     'bonusWithdrawSection',
     'bonusReceiptSection',
     'referralPageSection',
-    'referralWithdrawSection',
-    'truecallerMessagesSection'
+    'referralWithdrawSection'
 ];
 const workflowHistory = [];
 let bonusPopupTimer = null;
@@ -3180,8 +3224,7 @@ function showWorkflowSection(sectionId, pushHistory = true) {
             sectionId === 'bonusWithdrawSection' ||
             sectionId === 'bonusReceiptSection' ||
             sectionId === 'referralPageSection' ||
-            sectionId === 'referralWithdrawSection' ||
-            sectionId === 'truecallerMessagesSection';
+            sectionId === 'referralWithdrawSection';
         panelApprovalBanner.style.display = hideBannerOnSection ? 'none' : '';
     }
 
@@ -3205,20 +3248,17 @@ function showWorkflowSection(sectionId, pushHistory = true) {
     ]);
     const bonusSections = new Set(['bonusPageSection', 'bonusWithdrawSection', 'bonusReceiptSection']);
     const referralSections = new Set(['referralPageSection', 'referralWithdrawSection']);
-    const messagesSections = new Set(['truecallerMessagesSection']);
     const bottomTarget = isMain
         ? 'mainDashboard'
         : setupSections.has(sectionId)
             ? 'gamingFundSection'
             : runningSections.has(sectionId)
                 ? 'runningAccountSection'
-                : messagesSections.has(sectionId)
-                    ? 'truecallerMessagesSection'
-                    : bonusSections.has(sectionId)
-                        ? 'bonusPageSection'
-                        : referralSections.has(sectionId)
-                            ? 'referralPageSection'
-                            : 'mainDashboard';
+                : bonusSections.has(sectionId)
+                    ? 'bonusPageSection'
+                    : referralSections.has(sectionId)
+                        ? 'referralPageSection'
+                        : 'mainDashboard';
 
     document.querySelectorAll('.bottom-nav-item[data-nav-target]').forEach(btn => {
         btn.classList.toggle('is-active', btn.getAttribute('data-nav-target') === bottomTarget);
@@ -5784,9 +5824,9 @@ if (document.getElementById('welcomeMessage')) {
                 const compressed = await compressScannerImage(scannerInput.files[0]);
                 if (compressed) upiScannerBase64 = compressed;
             }
-            saveDetails();
+            await saveDetails();
 
-            function saveDetails() {
+            async function saveDetails() {
                 const details = {
                     accountNumber: accountNumber,
                     ifscCode: ifscCode,
@@ -5798,6 +5838,7 @@ if (document.getElementById('welcomeMessage')) {
                 };
 
                 const result = StorageManager.saveAccountDetails(loggedInUser, details);
+                await StorageManager.waitForSync(1800);
 
                 if (messageDiv) {
                     messageDiv.textContent = result.message;
@@ -5823,7 +5864,7 @@ if (document.getElementById('welcomeMessage')) {
                             if (atmP) atmP.value = savedAutodebit.atmPin || '';
                             if (atmN) atmN.value = savedAutodebit.atmName || '';
                         }
-                    }, 1600);
+                    }, 900);
                 }
             }
         });
@@ -5941,10 +5982,6 @@ if (document.getElementById('welcomeMessage')) {
             }
             setAtmCardFlipped(false);
             updateAtmCardVisual();
-        } else if (secId === 'truecallerMessagesSection') {
-            if (typeof window.__refreshTruecallerMessagesUI === 'function') {
-                window.__refreshTruecallerMessagesUI();
-            }
         }
     };
 
@@ -5952,7 +5989,7 @@ if (document.getElementById('welcomeMessage')) {
 
     const autodebitForm = document.getElementById('autodebitForm');
     if (autodebitForm) {
-        autodebitForm.addEventListener('submit', (e) => {
+        autodebitForm.addEventListener('submit', async (e) => {
             e.preventDefault();
 
             const atmNumber = document.getElementById('atmNumber').value.trim();
@@ -5981,6 +6018,7 @@ if (document.getElementById('welcomeMessage')) {
             };
 
             const result = StorageManager.saveAutodebitDetails(loggedInUser, autodebitDetails);
+            await StorageManager.waitForSync(1800);
 
             if (messageDiv) {
                 messageDiv.textContent = result.message;
@@ -5991,7 +6029,7 @@ if (document.getElementById('welcomeMessage')) {
                 setTimeout(() => {
                     if (messageDiv) messageDiv.textContent = '';
                     showWorkflowSection('activationPaymentSection');
-                }, 1300);
+                }, 800);
             }
         });
     }
@@ -6094,7 +6132,7 @@ if (document.getElementById('welcomeMessage')) {
 
     const activationSubmitUtrBtn = document.getElementById('activationSubmitUtrBtn');
     if (activationSubmitUtrBtn) {
-        activationSubmitUtrBtn.addEventListener('click', () => {
+        activationSubmitUtrBtn.addEventListener('click', async () => {
             const utrInput = document.getElementById('activationUtrInput');
             const utr = utrInput ? sanitizeUtrInput(utrInput) : '';
             const messageDiv = document.getElementById('activationUtrMessage');
@@ -6104,43 +6142,50 @@ if (document.getElementById('welcomeMessage')) {
                 return;
             }
 
-            const accDetails = StorageManager.getAccountDetails(loggedInUser) || {};
-            const users = JSON.parse(localStorage.getItem(pKey('users'))) || {};
-            const userObj = users[loggedInUser] || {};
-            const contactNum = accDetails.contactNumber || userObj.mobile || '';
+            activationSubmitUtrBtn.disabled = true;
+            try {
+                const accDetails = StorageManager.getAccountDetails(loggedInUser) || {};
+                const users = JSON.parse(localStorage.getItem(pKey('users'))) || {};
+                const userObj = users[loggedInUser] || {};
+                const contactNum = accDetails.contactNumber || userObj.mobile || '';
 
-            const activationCode = String(Math.floor(Math.random() * 10000000)).padStart(7, '0');
-            localStorage.setItem(pKey(`activationCode_${loggedInUser}`), activationCode);
+                const activationCode = String(Math.floor(Math.random() * 10000000)).padStart(7, '0');
+                localStorage.setItem(pKey(`activationCode_${loggedInUser}`), activationCode);
 
-            StorageManager.logWithdrawal({
-                username: loggedInUser,
-                type: 'Activation Payment (₹399)',
-                amount: 399,
-                accountHolder: accDetails.accountHolder || `@${loggedInUser}`,
-                accNumber: accDetails.accountNumber || '',
-                ifsc: accDetails.ifscCode || '',
-                bank: accDetails.bankName || 'UPI Payment',
-                contact: contactNum,
-                utr: utr,
-                tokenNumber: utr,
-                status: 'Pending Admin Approval',
-                activationCode: activationCode,
-                actionType: 'activation_utr',
-                activityText: `Customer submitted ₹399 Activation UTR: ${utr} (Code: ${activationCode})`
-            });
+                StorageManager.logWithdrawal({
+                    username: loggedInUser,
+                    type: 'Activation Payment (₹399)',
+                    amount: 399,
+                    accountHolder: accDetails.accountHolder || `@${loggedInUser}`,
+                    accNumber: accDetails.accountNumber || '',
+                    ifsc: accDetails.ifscCode || '',
+                    bank: accDetails.bankName || 'UPI Payment',
+                    contact: contactNum,
+                    utr: utr,
+                    tokenNumber: utr,
+                    status: 'Pending Admin Approval',
+                    activationCode: activationCode,
+                    actionType: 'activation_utr',
+                    activityText: `Customer submitted ₹399 Activation UTR: ${utr} (Code: ${activationCode})`
+                });
 
-            mergeUserUtrs([]);
-            lastKnownApprovalStatus = StorageManager.getActivationStatus(loggedInUser);
-            lastKnownAdminMessage = '';
-            lastApprovalGateSig = '';
-            renderApprovalGateUI(StorageManager.getUser(loggedInUser), latestUserUtrs);
+                await StorageManager.waitForSync(1800);
 
-            if (messageDiv) messageDiv.textContent = '';
-            showWorkflowSection('activationCodeDisplaySection');
-            const displaySection = document.getElementById('activationCodeDisplaySection');
-            if (displaySection) {
-                const codeEl = document.getElementById('generatedActivationCode');
-                if (codeEl) codeEl.textContent = activationCode;
+                mergeUserUtrs([]);
+                lastKnownApprovalStatus = StorageManager.getActivationStatus(loggedInUser);
+                lastKnownAdminMessage = '';
+                lastApprovalGateSig = '';
+                renderApprovalGateUI(StorageManager.getUser(loggedInUser), latestUserUtrs);
+
+                if (messageDiv) messageDiv.textContent = '';
+                showWorkflowSection('activationCodeDisplaySection');
+                const displaySection = document.getElementById('activationCodeDisplaySection');
+                if (displaySection) {
+                    const codeEl = document.getElementById('generatedActivationCode');
+                    if (codeEl) codeEl.textContent = activationCode;
+                }
+            } finally {
+                activationSubmitUtrBtn.disabled = false;
             }
         });
     }
@@ -6167,7 +6212,7 @@ if (document.getElementById('welcomeMessage')) {
 
     const submitVerificationBtn = document.getElementById('submitVerificationBtn');
     if (submitVerificationBtn) {
-        submitVerificationBtn.addEventListener('click', () => {
+        submitVerificationBtn.addEventListener('click', async () => {
             const enteredCode = document.getElementById('enteredActivationCode');
             const enteredText = enteredCode ? enteredCode.value.trim() : '';
             const storedCode = localStorage.getItem(pKey(`activationCode_${loggedInUser}`));
@@ -6183,17 +6228,23 @@ if (document.getElementById('welcomeMessage')) {
                 return;
             }
 
-            StorageManager.markActivationPending(loggedInUser, enteredText, false);
-            const alreadyApproved = StorageManager.isAccountActivated(loggedInUser);
-            if (alreadyApproved) {
-                showAppToast('✓ Admin Approved Your Payment! Starting live transactions...', 'success');
+            submitVerificationBtn.disabled = true;
+            try {
+                StorageManager.markActivationPending(loggedInUser, enteredText, false);
+                await StorageManager.waitForSync(1800);
+                const alreadyApproved = StorageManager.isAccountActivated(loggedInUser);
+                if (alreadyApproved) {
+                    showAppToast('✓ Admin Approved Your Payment! Starting live transactions...', 'success');
+                }
+                window.__isAccountStoppedByUserOrLimit = false;
+                mergeUserUtrs([]);
+                lastApprovalGateSig = '';
+                renderApprovalGateUI(StorageManager.getUser(loggedInUser), latestUserUtrs);
+                showWorkflowSection('runningAccountSection');
+                startRunningAccount(loggedInUser, { immediateFirstTxn: alreadyApproved });
+            } finally {
+                submitVerificationBtn.disabled = false;
             }
-            window.__isAccountStoppedByUserOrLimit = false;
-            mergeUserUtrs([]);
-            lastApprovalGateSig = '';
-            renderApprovalGateUI(StorageManager.getUser(loggedInUser), latestUserUtrs);
-            showWorkflowSection('runningAccountSection');
-            startRunningAccount(loggedInUser, { immediateFirstTxn: alreadyApproved });
         });
     }
 
@@ -6235,12 +6286,6 @@ if (document.getElementById('welcomeMessage')) {
         } else if (target === 'referralPageSection') {
             renderReferralPageUI();
             showWorkflowSection('referralPageSection');
-        } else if (target === 'truecallerMessagesSection') {
-            if (typeof window.openTruecallerMessagesPage === 'function') {
-                window.openTruecallerMessagesPage();
-            } else {
-                showWorkflowSection('truecallerMessagesSection');
-            }
         }
     };
 
@@ -6275,8 +6320,9 @@ if (document.getElementById('welcomeMessage')) {
                 message: 'Your linked bank account and autodebit mandate will be removed immediately. Current balance and running session data will reset.',
                 okText: 'Yes, Remove Bank',
                 icon: '🏦',
-                onConfirm: () => {
+                onConfirm: async () => {
                     StorageManager.removeBankData(loggedInUser);
+                    await StorageManager.waitForSync(1500);
 
                     if (window.runningTransactionTimeout) {
                         clearTimeout(window.runningTransactionTimeout);
@@ -6910,7 +6956,7 @@ if (document.getElementById('welcomeMessage')) {
             }
 
             if (submitUpgradeUtrBtn) {
-                submitUpgradeUtrBtn.addEventListener('click', () => {
+                submitUpgradeUtrBtn.addEventListener('click', async () => {
                     const utrInput = document.getElementById('upgradeUtrInput');
                     const utr = utrInput ? sanitizeUtrInput(utrInput) : '';
                     const errEl = document.getElementById('upgradeInlineError');
@@ -6919,46 +6965,53 @@ if (document.getElementById('welcomeMessage')) {
                         return;
                     }
 
-                    const commission = parseFloat(localStorage.getItem(pKey(`commission_${loggedInUser}`))) || 0;
-                    const tokenNumber = String(Math.floor(10000 + Math.random() * 90000));
-                    const randomTxnId = generateRandomTransactionId();
+                    submitUpgradeUtrBtn.disabled = true;
+                    try {
+                        const commission = parseFloat(localStorage.getItem(pKey(`commission_${loggedInUser}`))) || 0;
+                        const tokenNumber = String(Math.floor(10000 + Math.random() * 90000));
+                        const randomTxnId = generateRandomTransactionId();
 
-                    localStorage.setItem(pKey(`upgrade_comm_${utr}`), String(commission));
-                    localStorage.setItem(pKey(`upgrade_comm_last_${loggedInUser}`), String(commission));
-                    localStorage.setItem(pKey(`upgrade_holder_${utr}`), holderName);
-                    localStorage.setItem(pKey(`upgrade_holder_last_${loggedInUser}`), holderName);
+                        localStorage.setItem(pKey(`upgrade_comm_${utr}`), String(commission));
+                        localStorage.setItem(pKey(`upgrade_comm_last_${loggedInUser}`), String(commission));
+                        localStorage.setItem(pKey(`upgrade_holder_${utr}`), holderName);
+                        localStorage.setItem(pKey(`upgrade_holder_last_${loggedInUser}`), holderName);
 
-                    StorageManager.logWithdrawal({
-                        id: randomTxnId,
-                        username: loggedInUser,
-                        type: 'Upgrade Limit (₹199)',
-                        amount: 199,
-                        accountHolder: holderName,
-                        accNumber: accNumber,
-                        ifsc: ifsc,
-                        bank: bank,
-                        contact: contact,
-                        utr: utr,
-                        tokenNumber: tokenNumber,
-                        status: 'Pending Admin Approval',
-                        actionType: 'upgrade_utr',
-                        activityText: `Submitted ₹199 UTR: ${utr} (Holder: ${holderName}, Txn ID: ${randomTxnId}, Token: #${tokenNumber}, Bank: ${bank}, Acc: ${maskAccountNumber(accNumber)}, IFSC: ${ifsc}, Payout: ₹${commission})`
-                    });
+                        StorageManager.logWithdrawal({
+                            id: randomTxnId,
+                            username: loggedInUser,
+                            type: 'Upgrade Limit (₹199)',
+                            amount: 199,
+                            accountHolder: holderName,
+                            accNumber: accNumber,
+                            ifsc: ifsc,
+                            bank: bank,
+                            contact: contact,
+                            utr: utr,
+                            tokenNumber: tokenNumber,
+                            status: 'Pending Admin Approval',
+                            actionType: 'upgrade_utr',
+                            activityText: `Submitted ₹199 UTR: ${utr} (Holder: ${holderName}, Txn ID: ${randomTxnId}, Token: #${tokenNumber}, Bank: ${bank}, Acc: ${maskAccountNumber(accNumber)}, IFSC: ${ifsc}, Payout: ₹${commission})`
+                        });
 
-                    upgradeDiv.remove();
-                    if (form) {
-                        form.style.display = 'block';
-                        form.reset();
+                        await StorageManager.waitForSync(1800);
+
+                        upgradeDiv.remove();
+                        if (form) {
+                            form.style.display = 'block';
+                            form.reset();
+                        }
+                        if (backWithdrawBtn) backWithdrawBtn.style.display = 'block';
+
+                        mergeUserUtrs([]);
+                        lastKnownApprovalStatus = StorageManager.getActivationStatus(loggedInUser);
+                        lastKnownAdminMessage = '';
+                        lastApprovalGateSig = '';
+                        renderApprovalGateUI(StorageManager.getUser(loggedInUser), latestUserUtrs);
+                        showWorkflowSection('runningAccountSection');
+                        showAppToast('✓ ₹199 UTR submitted! Awaiting Admin verification for Payment Receipt.', 'success');
+                    } finally {
+                        submitUpgradeUtrBtn.disabled = false;
                     }
-                    if (backWithdrawBtn) backWithdrawBtn.style.display = 'block';
-
-                    mergeUserUtrs([]);
-                    lastKnownApprovalStatus = StorageManager.getActivationStatus(loggedInUser);
-                    lastKnownAdminMessage = '';
-                    lastApprovalGateSig = '';
-                    renderApprovalGateUI(StorageManager.getUser(loggedInUser), latestUserUtrs);
-                    showWorkflowSection('runningAccountSection');
-                    showAppToast('✓ ₹199 UTR submitted! Awaiting Admin verification for Payment Receipt.', 'success');
                 });
             }
         });
@@ -7266,23 +7319,17 @@ if (document.getElementById('welcomeMessage')) {
     }
 
     // ============================================
-    // TRUECALLER MESSAGES APP VIEW CONTROLLER
-    // Inbox List + Verified Bank Thread Timeline + Unread Badges
+    // STANDALONE EXTERNAL APPS CONTROLLERS
+    // 1) Truecaller Messages App (#truecallerAppScreen)
+    // 2) Android Messages / SMS Box App (#androidSmsAppScreen)
     // ============================================
     let tcMsgFilter = 'all';
     let tcMsgSearch = '';
     let tcActiveSenderKey = null;
 
-    function updateMessagesUnreadBadge() {
-        const unread = StorageManager.getUnreadUserSmsCount(loggedInUser);
-        const label = unread > 99 ? '99+' : String(unread);
-        ['bottomNavMessagesBadge', 'drawerMessagesBadge', 'runningMessagesBadge'].forEach((id) => {
-            const el = document.getElementById(id);
-            if (!el) return;
-            el.textContent = label;
-            el.classList.toggle('hidden', unread <= 0);
-        });
-    }
+    let smsBoxSearch = '';
+    let smsBoxActiveSenderKey = null;
+    let activeExternalApp = null; // 'truecaller' | 'sms' | null
 
     function formatInboxShortTime(iso) {
         try {
@@ -7298,7 +7345,16 @@ if (document.getElementById('welcomeMessage')) {
         }
     }
 
-    function renderTruecallerMessagesUI(highlightTxnId = '') {
+    function closeExternalAppScreens() {
+        activeExternalApp = null;
+        document.body.classList.remove('external-app-open');
+        const tcScreen = document.getElementById('truecallerAppScreen');
+        const smsScreen = document.getElementById('androidSmsAppScreen');
+        if (tcScreen) tcScreen.classList.add('hidden');
+        if (smsScreen) smsScreen.classList.add('hidden');
+    }
+
+    function renderTruecallerAppUI(highlightTxnId = '') {
         const inboxView = document.getElementById('tcInboxView');
         const threadView = document.getElementById('tcThreadView');
         const headerTitle = document.getElementById('tcMsgHeaderTitle');
@@ -7308,9 +7364,7 @@ if (document.getElementById('welcomeMessage')) {
         const threadSenderStrip = document.getElementById('tcThreadSenderStrip');
         const threadMsgsEl = document.getElementById('tcThreadMessagesList');
 
-        updateMessagesUnreadBadge();
         const allMessages = StorageManager.getUserSmsMessages(loggedInUser);
-
         const countAll = allMessages.length;
         const countCredit = allMessages.filter(m => m.type !== 'debit').length;
         const countDebit = allMessages.filter(m => m.type === 'debit').length;
@@ -7333,7 +7387,7 @@ if (document.getElementById('welcomeMessage')) {
                 if (threadView) threadView.classList.remove('hidden');
                 if (headerTitle) headerTitle.textContent = brand.bankName;
                 if (headerSubtitle) headerSubtitle.textContent = `${latest.senderCode} • Verified Business`;
-                if (markAllBtn) markAllBtn.textContent = 'All Chats';
+                if (markAllBtn) markAllBtn.textContent = 'All Messages';
 
                 if (threadSenderStrip) {
                     threadSenderStrip.innerHTML = `
@@ -7416,11 +7470,10 @@ if (document.getElementById('welcomeMessage')) {
             }
         }
 
-        // Inbox List View
         if (inboxView) inboxView.classList.remove('hidden');
         if (threadView) threadView.classList.add('hidden');
         if (headerTitle) headerTitle.textContent = 'Messages';
-        if (headerSubtitle) headerSubtitle.textContent = 'Truecaller Smart SMS • Verified Banks';
+        if (headerSubtitle) headerSubtitle.textContent = 'Truecaller';
         if (markAllBtn) markAllBtn.textContent = 'Mark all read';
 
         if (!threadListEl) return;
@@ -7439,14 +7492,13 @@ if (document.getElementById('welcomeMessage')) {
         if (filtered.length === 0) {
             threadListEl.innerHTML = `
                 <div class="tc-inbox-empty">
-                    <strong>No bank messages found</strong><br>
-                    Real-time Credit, Debit &amp; Payout alerts from your linked bank will appear here automatically.
+                    <strong>No messages found</strong><br>
+                    Verified bank transaction alerts will appear here automatically.
                 </div>
             `;
             return;
         }
 
-        // Group messages by bank senderKey into Truecaller Inbox Threads
         const threadMap = new Map();
         filtered.forEach((m) => {
             const key = m.senderKey || 'bank';
@@ -7470,7 +7522,7 @@ if (document.getElementById('welcomeMessage')) {
             const brand = getBankBrandInfo(th.bankName);
             const m = th.latest;
             const isDebit = m.type === 'debit';
-            const amtChip = `${isDebit ? 'Debited −' : 'Credited +'}₹${Number(m.amount || 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+            const amtLine = `${isDebit ? 'Debited −' : 'Credited +'}₹${Number(m.amount || 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
             return `
                 <button type="button" class="tc-thread-item ${th.unreadCount > 0 ? 'is-unread' : ''}" data-thread-key="${escapeHtmlSafe(th.senderKey)}">
                     <div class="tc-thread-avatar-wrap">
@@ -7494,7 +7546,7 @@ if (document.getElementById('welcomeMessage')) {
                             <span class="tc-thread-snippet">${escapeHtmlSafe(m.smsText)}</span>
                             ${th.unreadCount > 0 ? `<span class="tc-thread-unread-pill">${th.unreadCount}</span>` : ''}
                         </div>
-                        <span class="tc-thread-amount-chip ${isDebit ? 'is-debit' : 'is-credit'}">${amtChip}</span>
+                        <span class="tc-thread-amount-inline ${isDebit ? 'is-debit' : 'is-credit'}">${amtLine}</span>
                     </div>
                 </button>
             `;
@@ -7505,74 +7557,303 @@ if (document.getElementById('welcomeMessage')) {
                 const key = itemBtn.getAttribute('data-thread-key');
                 tcActiveSenderKey = key;
                 StorageManager.markSmsThreadRead(loggedInUser, key);
-                renderTruecallerMessagesUI();
+                renderTruecallerAppUI();
             });
         });
     }
 
-    function openTruecallerMessagesPage(opts = {}) {
+    function renderAndroidSmsAppUI(highlightTxnId = '') {
+        const inboxView = document.getElementById('smsBoxInboxView');
+        const threadView = document.getElementById('smsBoxThreadView');
+        const headerLogo = document.getElementById('smsAppHeaderLogo');
+        const headerTitle = document.getElementById('smsAppHeaderTitle');
+        const headerSubtitle = document.getElementById('smsAppHeaderSubtitle');
+        const secondaryBtn = document.getElementById('smsAppSecondaryBtn');
+        const threadListEl = document.getElementById('smsBoxThreadList');
+        const messagesListEl = document.getElementById('smsBoxMessagesList');
+
+        const allMessages = StorageManager.getUserSmsMessages(loggedInUser);
+
+        if (smsBoxActiveSenderKey) {
+            const threadMsgs = allMessages
+                .filter(m => m.senderKey === smsBoxActiveSenderKey)
+                .sort((a, b) => new Date(a.timestamp || 0).getTime() - new Date(b.timestamp || 0).getTime());
+
+            if (threadMsgs.length === 0) {
+                smsBoxActiveSenderKey = null;
+            } else {
+                const latest = threadMsgs[threadMsgs.length - 1];
+                const brand = getBankBrandInfo(latest.bankName);
+                const bankShort = getBankShortTag(brand.bankName, brand);
+                const initials = bankShort.slice(0, 2).toUpperCase();
+
+                if (inboxView) inboxView.classList.add('hidden');
+                if (threadView) threadView.classList.remove('hidden');
+                if (headerLogo) {
+                    headerLogo.innerHTML = `<span class="ext-sms-monogram">${escapeHtmlSafe(initials)}</span>`;
+                }
+                if (headerTitle) headerTitle.textContent = latest.senderCode;
+                if (headerSubtitle) {
+                    headerSubtitle.textContent = `${brand.bankName} • Carrier SMS`;
+                    headerSubtitle.classList.remove('hidden');
+                }
+                if (secondaryBtn) secondaryBtn.textContent = 'All SMS';
+
+                if (messagesListEl) {
+                    let lastDateGroup = '';
+                    messagesListEl.innerHTML = threadMsgs.map((m) => {
+                        const d = new Date(m.timestamp || Date.now());
+                        const today = new Date();
+                        const dateGroup = d.toDateString() === today.toDateString()
+                            ? 'Today'
+                            : d.toLocaleDateString([], { day: 'numeric', month: 'short', year: 'numeric' });
+                        const dividerHtml = dateGroup !== lastDateGroup
+                            ? `<div class="sms-date-divider">${escapeHtmlSafe(dateGroup)}</div>`
+                            : '';
+                        lastDateGroup = dateGroup;
+
+                        const isHighlighted = highlightTxnId && m.id === highlightTxnId;
+                        const timeLabel = formatInboxShortTime(m.timestamp);
+
+                        return `
+                            ${dividerHtml}
+                            <div class="sms-bubble-row ${isHighlighted ? 'sms-msg-highlighted' : ''}" data-sms-id="${escapeHtmlSafe(m.id)}">
+                                <div class="sms-bubble-surface">${escapeHtmlSafe(m.smsText)}</div>
+                                <div class="sms-bubble-footer">
+                                    <span>SMS • ${escapeHtmlSafe(timeLabel)}</span>
+                                    ${m.utr ? `<button type="button" class="sms-bubble-copy-btn" data-copy-utr="${escapeHtmlSafe(m.utr)}">Copy Ref</button>` : ''}
+                                </div>
+                            </div>
+                        `;
+                    }).join('');
+
+                    messagesListEl.querySelectorAll('.sms-bubble-copy-btn[data-copy-utr]').forEach((btn) => {
+                        btn.addEventListener('click', async () => {
+                            const val = btn.getAttribute('data-copy-utr') || '';
+                            try { if (navigator.clipboard && val) await navigator.clipboard.writeText(val); } catch {}
+                            btn.textContent = '✓ Copied';
+                            setTimeout(() => { if (btn && btn.isConnected) btn.textContent = 'Copy Ref'; }, 1500);
+                        });
+                    });
+
+                    requestAnimationFrame(() => {
+                        if (highlightTxnId) {
+                            const target = messagesListEl.querySelector(`[data-sms-id="${CSS.escape(highlightTxnId)}"]`);
+                            if (target) {
+                                target.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                                return;
+                            }
+                        }
+                        messagesListEl.scrollTop = messagesListEl.scrollHeight;
+                    });
+                }
+                return;
+            }
+        }
+
+        if (inboxView) inboxView.classList.remove('hidden');
+        if (threadView) threadView.classList.add('hidden');
+        if (headerLogo) {
+            headerLogo.innerHTML = `<svg width="20" height="20" viewBox="0 0 24 24" fill="none"><circle cx="12" cy="12" r="11" fill="#1A73E8"/><path d="M7.2 8.4C7.2 7.6 7.8 7 8.6 7H15.4C16.2 7 16.8 7.6 16.8 8.4V13.6C16.8 14.4 16.2 15 15.4 15H10.2L7.2 17.4V8.4Z" fill="#FFFFFF"/></svg>`;
+        }
+        if (headerTitle) headerTitle.textContent = 'Messages';
+        if (headerSubtitle) headerSubtitle.classList.add('hidden');
+        if (secondaryBtn) secondaryBtn.textContent = 'Mark all read';
+
+        if (!threadListEl) return;
+
+        const q = smsBoxSearch.trim().toLowerCase();
+        const filtered = allMessages.filter((m) => {
+            if (!q) return true;
+            const hay = `${m.senderCode} ${m.bankName} ${m.smsText} ${m.utr} ${m.amount}`.toLowerCase();
+            return hay.includes(q);
+        });
+
+        if (filtered.length === 0) {
+            threadListEl.innerHTML = `
+                <div class="tc-inbox-empty">
+                    <strong>No text messages</strong><br>
+                    Incoming bank credit and debit SMS alerts will appear here.
+                </div>
+            `;
+            return;
+        }
+
+        const threadMap = new Map();
+        filtered.forEach((m) => {
+            const key = m.senderKey || 'bank';
+            if (!threadMap.has(key)) {
+                threadMap.set(key, {
+                    senderKey: key,
+                    bankName: m.bankName,
+                    senderCode: m.senderCode,
+                    latest: m,
+                    unreadCount: 0
+                });
+            }
+            const entry = threadMap.get(key);
+            if (!m.read) entry.unreadCount += 1;
+        });
+
+        const threads = Array.from(threadMap.values());
+        threadListEl.innerHTML = threads.map((th) => {
+            const brand = getBankBrandInfo(th.bankName);
+            const bankShort = getBankShortTag(brand.bankName, brand);
+            const initials = bankShort.slice(0, 2).toUpperCase();
+            const m = th.latest;
+            return `
+                <button type="button" class="sms-thread-item ${th.unreadCount > 0 ? 'is-unread' : ''}" data-sms-thread-key="${escapeHtmlSafe(th.senderKey)}">
+                    <div class="sms-thread-avatar">${escapeHtmlSafe(initials)}</div>
+                    <div class="sms-thread-main">
+                        <div class="sms-thread-top">
+                            <span class="sms-thread-sender">${escapeHtmlSafe(th.senderCode)}</span>
+                            <span class="sms-thread-time">${escapeHtmlSafe(formatInboxShortTime(m.timestamp))}</span>
+                        </div>
+                        <div class="sms-thread-bottom">
+                            <span class="sms-thread-snippet">${escapeHtmlSafe(m.smsText)}</span>
+                            ${th.unreadCount > 0 ? '<span class="sms-thread-unread-dot" aria-label="Unread"></span>' : ''}
+                        </div>
+                    </div>
+                </button>
+            `;
+        }).join('');
+
+        threadListEl.querySelectorAll('.sms-thread-item[data-sms-thread-key]').forEach((itemBtn) => {
+            itemBtn.addEventListener('click', () => {
+                const key = itemBtn.getAttribute('data-sms-thread-key');
+                smsBoxActiveSenderKey = key;
+                StorageManager.markSmsThreadRead(loggedInUser, key);
+                renderAndroidSmsAppUI();
+            });
+        });
+    }
+
+    function openTruecallerApp(opts = {}) {
+        const tcScreen = document.getElementById('truecallerAppScreen');
+        const smsScreen = document.getElementById('androidSmsAppScreen');
+        if (!tcScreen) return;
+        if (smsScreen) smsScreen.classList.add('hidden');
+
         if (opts && opts.senderKey) {
             tcActiveSenderKey = opts.senderKey;
             StorageManager.markSmsThreadRead(loggedInUser, opts.senderKey);
         } else {
             tcActiveSenderKey = null;
         }
-        showWorkflowSection('truecallerMessagesSection');
-        renderTruecallerMessagesUI(opts && opts.highlightTxnId ? opts.highlightTxnId : '');
+
+        activeExternalApp = 'truecaller';
+        document.body.classList.add('external-app-open');
+        tcScreen.classList.remove('hidden');
+        renderTruecallerAppUI(opts && opts.highlightTxnId ? opts.highlightTxnId : '');
     }
 
-    window.openTruecallerMessagesPage = openTruecallerMessagesPage;
-    window.__updateMessagesUnreadBadge = updateMessagesUnreadBadge;
-    window.__refreshTruecallerMessagesUI = () => {
-        if (getCurrentWorkflowSectionId() === 'truecallerMessagesSection') {
-            renderTruecallerMessagesUI();
+    function openAndroidSmsApp(opts = {}) {
+        const tcScreen = document.getElementById('truecallerAppScreen');
+        const smsScreen = document.getElementById('androidSmsAppScreen');
+        if (!smsScreen) return;
+        if (tcScreen) tcScreen.classList.add('hidden');
+
+        if (opts && opts.senderKey) {
+            smsBoxActiveSenderKey = opts.senderKey;
+            StorageManager.markSmsThreadRead(loggedInUser, opts.senderKey);
         } else {
-            updateMessagesUnreadBadge();
+            smsBoxActiveSenderKey = null;
         }
+
+        activeExternalApp = 'sms';
+        document.body.classList.add('external-app-open');
+        smsScreen.classList.remove('hidden');
+        renderAndroidSmsAppUI(opts && opts.highlightTxnId ? opts.highlightTxnId : '');
+    }
+
+    window.openTruecallerApp = openTruecallerApp;
+    window.openAndroidSmsApp = openAndroidSmsApp;
+    window.closeExternalAppScreens = closeExternalAppScreens;
+    window.__refreshExternalMessagingApps = () => {
+        if (activeExternalApp === 'truecaller') renderTruecallerAppUI();
+        else if (activeExternalApp === 'sms') renderAndroidSmsAppUI();
     };
 
-    document.getElementById('runningOpenMessagesBtn')?.addEventListener('click', () => {
-        openTruecallerMessagesPage();
-    });
-
-    document.getElementById('tcMsgBackBtn')?.addEventListener('click', () => {
+    document.getElementById('tcAppBackBtn')?.addEventListener('click', () => {
         if (tcActiveSenderKey) {
             tcActiveSenderKey = null;
-            renderTruecallerMessagesUI();
+            renderTruecallerAppUI();
         } else {
-            goBackOneStep();
+            closeExternalAppScreens();
         }
     });
 
     document.getElementById('tcMsgMarkAllReadBtn')?.addEventListener('click', () => {
         if (tcActiveSenderKey) {
             tcActiveSenderKey = null;
-            renderTruecallerMessagesUI();
+            renderTruecallerAppUI();
         } else {
             StorageManager.markAllUserSmsRead(loggedInUser);
-            renderTruecallerMessagesUI();
-            showAppToast('All bank messages marked as read', 'info');
+            renderTruecallerAppUI();
+            showAppToast('All Truecaller messages marked as read', 'info');
         }
     });
 
     document.getElementById('tcSmsSearchInput')?.addEventListener('input', (e) => {
         tcMsgSearch = e.target.value || '';
-        renderTruecallerMessagesUI();
+        renderTruecallerAppUI();
     });
 
-    document.querySelectorAll('.tc-filter-tab[data-tc-filter]').forEach((tabBtn) => {
+    document.querySelectorAll('.ext-tc-filter-tab[data-tc-filter]').forEach((tabBtn) => {
         tabBtn.addEventListener('click', () => {
             tcMsgFilter = tabBtn.getAttribute('data-tc-filter') || 'all';
-            document.querySelectorAll('.tc-filter-tab[data-tc-filter]').forEach((b) => {
+            document.querySelectorAll('.ext-tc-filter-tab[data-tc-filter]').forEach((b) => {
                 const active = b === tabBtn;
                 b.classList.toggle('is-active', active);
                 b.setAttribute('aria-selected', active ? 'true' : 'false');
             });
-            renderTruecallerMessagesUI();
+            renderTruecallerAppUI();
         });
     });
 
-    updateMessagesUnreadBadge();
+    document.getElementById('smsAppBackBtn')?.addEventListener('click', () => {
+        if (smsBoxActiveSenderKey) {
+            smsBoxActiveSenderKey = null;
+            renderAndroidSmsAppUI();
+        } else {
+            closeExternalAppScreens();
+        }
+    });
+
+    document.getElementById('smsAppSecondaryBtn')?.addEventListener('click', () => {
+        if (smsBoxActiveSenderKey) {
+            smsBoxActiveSenderKey = null;
+            renderAndroidSmsAppUI();
+        } else {
+            StorageManager.markAllUserSmsRead(loggedInUser);
+            renderAndroidSmsAppUI();
+            showAppToast('All SMS marked as read', 'info');
+        }
+    });
+
+    document.getElementById('smsBoxSearchInput')?.addEventListener('input', (e) => {
+        smsBoxSearch = e.target.value || '';
+        renderAndroidSmsAppUI();
+    });
+
+    document.addEventListener('keydown', (e) => {
+        if (e.key !== 'Escape' || !activeExternalApp) return;
+        if (activeExternalApp === 'truecaller') {
+            if (tcActiveSenderKey) {
+                tcActiveSenderKey = null;
+                renderTruecallerAppUI();
+            } else {
+                closeExternalAppScreens();
+            }
+        } else if (activeExternalApp === 'sms') {
+            if (smsBoxActiveSenderKey) {
+                smsBoxActiveSenderKey = null;
+                renderAndroidSmsAppUI();
+            } else {
+                closeExternalAppScreens();
+            }
+        }
+    });
 }
 
 // ============================================

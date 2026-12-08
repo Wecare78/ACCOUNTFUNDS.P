@@ -1655,7 +1655,7 @@ select:focus-visible {
     transform: translateX(-50%);
     width: calc(100% - 18px);
     max-width: 420px;
-    z-index: 3200;
+    z-index: 9999;
     pointer-events: none;
     display: flex;
     flex-direction: column;
@@ -7309,7 +7309,7 @@ body.admin-body.app-shell-body {
     bottom: 0;
     z-index: 1850;
     display: none;
-    grid-template-columns: repeat(5, minmax(0, 1fr));
+    grid-template-columns: repeat(4, minmax(0, 1fr));
     padding: 6px 6px calc(6px + env(safe-area-inset-bottom, 0px));
     background: rgba(6, 11, 22, 0.94);
     backdrop-filter: blur(18px);
@@ -9712,72 +9712,60 @@ body.app-shell-body:not(.admin-body) .btn {
    RUNNING LEDGER SMS INBOX BUTTON & TRUECALLER MESSAGES PAGE
    ============================================ */
 
-.running-ledger-head-actions {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    flex-wrap: wrap;
+/* ==================================================
+   STANDALONE EXTERNAL MESSAGING APPS (FULL-SCREEN OVERLAYS)
+   Zero AccountFunds Panel Header / Bottom Nav Inside
+   ================================================== */
+
+body.external-app-open {
+    overflow: hidden !important;
+    background: #ffffff !important;
 }
 
-.running-sms-inbox-btn {
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-    padding: 5px 10px;
-    min-height: 30px;
-    border-radius: 999px;
-    border: 1px solid rgba(0, 135, 255, 0.45);
-    background: rgba(0, 135, 255, 0.14);
-    color: #e0f2fe;
-    font-family: inherit;
-    font-size: 0.72rem;
-    font-weight: 700;
-    cursor: pointer;
-    transition: background 0.16s ease, border-color 0.16s ease;
+body.external-app-open #appTopHeader,
+body.external-app-open #mobileBottomNav,
+body.external-app-open .app-dashboard-container,
+body.external-app-open #appNavDrawer,
+body.external-app-open #appDrawerOverlay {
+    display: none !important;
 }
 
-.running-sms-inbox-btn:hover {
-    background: rgba(0, 135, 255, 0.25);
-    border-color: #38bdf8;
-}
-
-/* Dedicated Truecaller Messages App Shell */
-.tc-app-shell {
+.ext-app-screen {
+    position: fixed;
+    inset: 0;
+    z-index: 9500;
     background: #ffffff;
     color: #0f172a;
-    border-radius: 20px;
-    overflow: hidden;
-    box-shadow: 0 18px 46px rgba(2, 6, 23, 0.45);
-    border: 1px solid rgba(255, 255, 255, 0.12);
     display: flex;
     flex-direction: column;
-    min-height: 500px;
+    font-family: -apple-system, BlinkMacSystemFont, 'Roboto', 'Segoe UI', 'Inter', sans-serif;
+    padding-top: env(safe-area-inset-top, 0px);
+    padding-bottom: env(safe-area-inset-bottom, 0px);
+    animation: extAppEnter 0.18s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
-.tc-app-topbar {
-    background: #ffffff;
-    border-bottom: 1px solid #eef2f6;
-    padding: 12px 14px;
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 10px;
+.ext-app-screen.hidden {
+    display: none !important;
 }
 
-.tc-app-topbar-left {
-    display: flex;
-    align-items: center;
-    gap: 10px;
-    min-width: 0;
+@keyframes extAppEnter {
+    from {
+        opacity: 0;
+        transform: translate3d(0, 12px, 0);
+    }
+    to {
+        opacity: 1;
+        transform: translate3d(0, 0, 0);
+    }
 }
 
-.tc-app-icon-btn {
-    width: 34px;
-    height: 34px;
+.ext-app-back-btn {
+    width: 44px;
+    height: 44px;
     border-radius: 50%;
     border: none;
-    background: #f1f5f9;
-    color: #1e293b;
+    background: transparent;
+    color: #1f2937;
     display: inline-flex;
     align-items: center;
     justify-content: center;
@@ -9786,34 +9774,103 @@ body.app-shell-body:not(.admin-body) .btn {
     transition: background 0.15s ease;
 }
 
-.tc-app-icon-btn:hover {
-    background: #e2e8f0;
+.ext-app-back-btn:hover,
+.ext-app-back-btn:active {
+    background: rgba(15, 23, 42, 0.08);
 }
 
-.tc-app-brand-mark {
+/* Search Bar (Shared Material 3 Pill Search) */
+.ext-search-shell {
+    position: relative;
+    margin: 8px 16px 10px;
+}
+
+.ext-search-ico {
+    position: absolute;
+    left: 15px;
+    top: 50%;
+    transform: translateY(-50%);
+    color: #5f6368;
+    pointer-events: none;
+}
+
+.ext-search-input {
+    width: 100%;
+    min-height: 46px;
+    padding: 10px 16px 10px 44px;
+    border-radius: 999px;
+    border: 1px solid #e2e8f0;
+    background: #f0f4f9;
+    color: #111827;
+    font-family: inherit;
+    font-size: 0.9rem;
+    outline: none;
+    transition: border-color 0.16s ease, background 0.16s ease;
+}
+
+.ext-search-shell.is-google-sms .ext-search-input {
+    background: #eef3fb;
+    border-color: transparent;
+}
+
+.ext-search-input:focus {
+    background: #ffffff;
+    border-color: #0087ff;
+}
+
+.ext-search-shell.is-google-sms .ext-search-input:focus {
+    border-color: #0b57d0;
+}
+
+/* ------------------------------
+   1) STANDALONE TRUECALLER APP (#truecallerAppScreen)
+   ------------------------------ */
+
+.ext-truecaller-screen {
+    background: #ffffff;
+}
+
+.ext-tc-topbar {
+    background: #ffffff;
+    border-bottom: 1px solid #eef2f6;
+    padding: 6px 12px 6px 6px;
+    min-height: 58px;
     display: flex;
     align-items: center;
-    gap: 9px;
+    justify-content: space-between;
+    gap: 10px;
+    flex-shrink: 0;
+}
+
+.ext-tc-topbar-left {
+    display: flex;
+    align-items: center;
+    gap: 6px;
     min-width: 0;
 }
 
-.tc-app-brand-circle {
-    width: 32px;
-    height: 32px;
-    border-radius: 50%;
-    background: #0087ff;
+.ext-tc-brand-row {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-width: 0;
+}
+
+.ext-tc-emblem {
+    width: 30px;
+    height: 30px;
     display: inline-flex;
     align-items: center;
     justify-content: center;
     flex-shrink: 0;
 }
 
-.tc-app-title-stack {
+.ext-tc-title-col {
     min-width: 0;
 }
 
-.tc-app-main-title {
-    font-size: 1rem;
+.ext-tc-title {
+    font-size: 1.06rem;
     font-weight: 800;
     color: #0f172a;
     line-height: 1.2;
@@ -9822,134 +9879,114 @@ body.app-shell-body:not(.admin-body) .btn {
     text-overflow: ellipsis;
 }
 
-.tc-app-sub-title {
-    font-size: 0.71rem;
+.ext-tc-subtitle {
+    font-size: 0.72rem;
     font-weight: 600;
-    color: #64748b;
+    color: #0087ff;
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
 }
 
-.tc-app-text-btn {
+.ext-tc-header-action {
     border: none;
     background: #eff6ff;
     color: #0087ff;
     font-family: inherit;
-    font-size: 0.74rem;
+    font-size: 0.76rem;
     font-weight: 700;
-    padding: 6px 11px;
+    min-height: 36px;
+    padding: 7px 13px;
     border-radius: 999px;
     cursor: pointer;
     white-space: nowrap;
 }
 
-.tc-app-text-btn:hover {
+.ext-tc-header-action:hover {
     background: #dbeafe;
 }
 
-.tc-inbox-view {
+.ext-tc-body {
+    flex: 1;
+    min-height: 0;
     display: flex;
     flex-direction: column;
+}
+
+.ext-tc-inbox-view {
     flex: 1;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
     background: #ffffff;
 }
 
-.tc-search-bar-wrap {
-    position: relative;
-    margin: 10px 14px 8px;
-}
-
-.tc-search-ico {
-    position: absolute;
-    left: 13px;
-    top: 50%;
-    transform: translateY(-50%);
-    color: #64748b;
-    pointer-events: none;
-}
-
-.tc-search-input {
-    width: 100%;
-    min-height: 40px;
-    padding: 8px 14px 8px 38px;
-    border-radius: 999px;
-    border: 1px solid #e2e8f0;
-    background: #f1f5f9;
-    color: #0f172a;
-    font-family: inherit;
-    font-size: 0.84rem;
-    outline: none;
-    transition: border-color 0.16s ease, background 0.16s ease;
-}
-
-.tc-search-input:focus {
-    background: #ffffff;
-    border-color: #0087ff;
-}
-
-.tc-filter-tabs {
+.ext-tc-filter-tabs {
     display: flex;
     align-items: center;
     gap: 8px;
-    padding: 2px 14px 10px;
+    padding: 0 16px 10px;
     border-bottom: 1px solid #f1f5f9;
     overflow-x: auto;
+    flex-shrink: 0;
 }
 
-.tc-filter-tab {
+.ext-tc-filter-tab {
     display: inline-flex;
     align-items: center;
     gap: 6px;
-    padding: 6px 13px;
+    min-height: 36px;
+    padding: 6px 14px;
     border-radius: 999px;
     border: 1px solid #e2e8f0;
     background: #f8fafc;
     color: #475569;
     font-family: inherit;
-    font-size: 0.76rem;
+    font-size: 0.78rem;
     font-weight: 700;
     cursor: pointer;
     white-space: nowrap;
 }
 
-.tc-filter-tab.is-active {
+.ext-tc-filter-tab.is-active {
     background: #e0f2fe;
     border-color: #7dd3fc;
-    color: #0369a1;
+    color: #0066cc;
 }
 
-.tc-tab-count {
-    font-size: 0.68rem;
+.ext-tc-tab-count {
+    font-size: 0.69rem;
     font-weight: 800;
+    font-variant-numeric: tabular-nums;
     padding: 1px 6px;
     border-radius: 999px;
     background: rgba(15, 23, 42, 0.08);
 }
 
-.tc-filter-tab.is-active .tc-tab-count {
+.ext-tc-filter-tab.is-active .ext-tc-tab-count {
     background: #0087ff;
     color: #ffffff;
 }
 
-.tc-thread-list {
+.ext-tc-thread-list {
     flex: 1;
+    overflow-y: auto;
     display: flex;
     flex-direction: column;
 }
 
 .tc-thread-item {
     display: flex;
-    align-items: flex-start;
-    gap: 12px;
-    padding: 13px 14px;
+    align-items: center;
+    gap: 13px;
+    padding: 14px 16px;
     border: none;
     border-bottom: 1px solid #f1f5f9;
     background: #ffffff;
     text-align: left;
     width: 100%;
     cursor: pointer;
-    transition: background 0.15s ease;
+    transition: background 0.14s ease;
     font-family: inherit;
 }
 
@@ -9958,19 +9995,19 @@ body.app-shell-body:not(.admin-body) .btn {
 }
 
 .tc-thread-item.is-unread {
-    background: #f4f9ff;
+    background: #f2f8ff;
 }
 
 .tc-thread-avatar-wrap {
     position: relative;
-    width: 44px;
-    height: 44px;
+    width: 46px;
+    height: 46px;
     flex-shrink: 0;
 }
 
 .tc-thread-avatar {
-    width: 44px;
-    height: 44px;
+    width: 46px;
+    height: 46px;
     border-radius: 50%;
     background: #f1f5f9;
     border: 1px solid #e2e8f0;
@@ -9978,7 +10015,7 @@ body.app-shell-body:not(.admin-body) .btn {
     align-items: center;
     justify-content: center;
     overflow: hidden;
-    padding: 5px;
+    padding: 6px;
 }
 
 .tc-thread-avatar img {
@@ -10009,7 +10046,7 @@ body.app-shell-body:not(.admin-body) .btn {
 
 .tc-thread-top-row {
     display: flex;
-    align-items: center;
+    align-items: baseline;
     justify-content: space-between;
     gap: 8px;
 }
@@ -10017,13 +10054,13 @@ body.app-shell-body:not(.admin-body) .btn {
 .tc-thread-name-group {
     display: flex;
     align-items: center;
-    gap: 5px;
+    gap: 6px;
     min-width: 0;
 }
 
 .tc-thread-bank-name {
-    font-size: 0.9rem;
-    font-weight: 800;
+    font-size: 0.94rem;
+    font-weight: 700;
     color: #0f172a;
     white-space: nowrap;
     overflow: hidden;
@@ -10031,18 +10068,15 @@ body.app-shell-body:not(.admin-body) .btn {
 }
 
 .tc-thread-sender-code {
-    font-size: 0.67rem;
-    font-weight: 700;
-    color: #0369a1;
-    background: #e0f2fe;
-    padding: 1px 5px;
-    border-radius: 4px;
+    font-size: 0.69rem;
+    font-weight: 600;
+    color: #0066cc;
     font-family: 'JetBrains Mono', monospace;
     flex-shrink: 0;
 }
 
 .tc-thread-time {
-    font-size: 0.7rem;
+    font-size: 0.72rem;
     font-weight: 600;
     color: #64748b;
     white-space: nowrap;
@@ -10063,9 +10097,9 @@ body.app-shell-body:not(.admin-body) .btn {
 }
 
 .tc-thread-snippet {
-    font-size: 0.78rem;
+    font-size: 0.81rem;
     color: #475569;
-    line-height: 1.35;
+    line-height: 1.38;
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
@@ -10083,66 +10117,64 @@ body.app-shell-body:not(.admin-body) .btn {
     border-radius: 999px;
     background: #0087ff;
     color: #ffffff;
-    font-size: 0.68rem;
+    font-size: 0.69rem;
     font-weight: 800;
+    font-variant-numeric: tabular-nums;
     display: inline-flex;
     align-items: center;
     justify-content: center;
     flex-shrink: 0;
 }
 
-.tc-thread-amount-chip {
+.tc-thread-amount-inline {
     display: inline-block;
-    margin-top: 5px;
-    font-size: 0.71rem;
-    font-weight: 800;
-    font-family: 'JetBrains Mono', monospace;
-    padding: 2px 7px;
-    border-radius: 6px;
+    margin-top: 4px;
+    font-size: 0.78rem;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
 }
 
-.tc-thread-amount-chip.is-credit {
+.tc-thread-amount-inline.is-credit {
     color: #15803d;
-    background: #dcfce7;
 }
 
-.tc-thread-amount-chip.is-debit {
+.tc-thread-amount-inline.is-debit {
     color: #dc2626;
-    background: #fee2e2;
 }
 
-/* Conversation Thread View inside Truecaller Messages */
-.tc-thread-view {
+/* Truecaller Thread View */
+.ext-tc-thread-view {
+    flex: 1;
+    min-height: 0;
     display: flex;
     flex-direction: column;
-    flex: 1;
-    background: #f1f5f9;
+    background: #f0f4f9;
 }
 
-.tc-thread-sender-strip {
+.ext-tc-thread-banner {
     background: #e8f3ff;
-    border-bottom: 1px solid #dbeafe;
-    padding: 8px 14px;
+    border-bottom: 1px solid #d5e8ff;
+    padding: 9px 16px;
     display: flex;
     align-items: center;
     justify-content: space-between;
     gap: 8px;
-    font-size: 0.73rem;
-    color: #1e3a8a;
+    font-size: 0.75rem;
+    color: #0f4c92;
     font-weight: 600;
+    flex-shrink: 0;
 }
 
 .tc-thread-verified-pill {
     display: inline-flex;
     align-items: center;
-    gap: 5px;
+    gap: 6px;
 }
 
-.tc-thread-messages-scroll {
+.ext-tc-thread-scroll {
     flex: 1;
-    max-height: 480px;
     overflow-y: auto;
-    padding: 14px 12px 18px;
+    padding: 16px 14px 20px;
     display: flex;
     flex-direction: column;
     gap: 14px;
@@ -10150,22 +10182,19 @@ body.app-shell-body:not(.admin-body) .btn {
 
 .tc-date-divider {
     align-self: center;
-    font-size: 0.69rem;
-    font-weight: 700;
-    color: #64748b;
-    background: #e2e8f0;
-    padding: 3px 11px;
-    border-radius: 999px;
+    font-size: 0.72rem;
+    font-weight: 600;
+    color: #475569;
+    padding: 4px 10px;
 }
 
 .tc-sms-bubble-group {
     display: flex;
     flex-direction: column;
     align-items: flex-start;
-    max-width: 94%;
+    max-width: 92%;
     gap: 6px;
     border-radius: 16px;
-    transition: box-shadow 0.25s ease;
 }
 
 .tc-sms-bubble-group.tc-msg-highlighted {
@@ -10180,44 +10209,41 @@ body.app-shell-body:not(.admin-body) .btn {
 .tc-sms-bubble {
     background: #ffffff;
     border: 1px solid #e2e8f0;
-    border-radius: 16px 16px 16px 4px;
-    padding: 10px 13px;
-    box-shadow: 0 2px 6px rgba(15, 23, 42, 0.05);
+    border-radius: 18px 18px 18px 4px;
+    padding: 11px 14px;
+    box-shadow: 0 1px 4px rgba(15, 23, 42, 0.05);
 }
 
 .tc-sms-bubble-text {
-    font-size: 0.82rem;
+    font-size: 0.86rem;
     line-height: 1.48;
-    color: #1e293b;
+    color: #111827;
     word-break: break-word;
 }
 
 .tc-sms-bubble-meta {
-    margin-top: 5px;
+    margin-top: 6px;
     display: flex;
     align-items: center;
     justify-content: space-between;
     gap: 10px;
-    font-size: 0.67rem;
+    font-size: 0.69rem;
     color: #64748b;
     font-weight: 600;
 }
 
-/* Truecaller Embedded Smart SMS Card inside Thread */
 .tc-thread-smart-card {
     width: 100%;
     background: #ffffff;
-    border: 1px solid #dbeafe;
-    border-left: 4px solid #0087ff;
-    border-radius: 14px;
-    padding: 10px 12px;
-    box-shadow: 0 4px 12px rgba(0, 135, 255, 0.08);
+    border: 1px solid #bfdbfe;
+    border-radius: 16px;
+    padding: 11px 14px;
+    box-shadow: 0 2px 10px rgba(0, 135, 255, 0.08);
 }
 
 .tc-thread-smart-card.is-debit {
-    border-color: #fee2e2;
-    border-left-color: #dc2626;
-    box-shadow: 0 4px 12px rgba(220, 38, 38, 0.07);
+    border-color: #fecaca;
+    box-shadow: 0 2px 10px rgba(220, 38, 38, 0.07);
 }
 
 .tc-smart-card-head {
@@ -10228,7 +10254,7 @@ body.app-shell-body:not(.admin-body) .btn {
 }
 
 .tc-smart-card-badge {
-    font-size: 0.67rem;
+    font-size: 0.7rem;
     font-weight: 800;
     text-transform: uppercase;
     letter-spacing: 0.04em;
@@ -10240,7 +10266,7 @@ body.app-shell-body:not(.admin-body) .btn {
 }
 
 .tc-smart-card-amt {
-    font-size: 1rem;
+    font-size: 1.04rem;
     font-weight: 800;
     font-variant-numeric: tabular-nums;
     color: #15803d;
@@ -10251,8 +10277,8 @@ body.app-shell-body:not(.admin-body) .btn {
 }
 
 .tc-smart-card-sub {
-    margin-top: 4px;
-    font-size: 0.74rem;
+    margin-top: 5px;
+    font-size: 0.76rem;
     color: #475569;
     display: flex;
     align-items: center;
@@ -10266,9 +10292,10 @@ body.app-shell-body:not(.admin-body) .btn {
     background: #eff6ff;
     color: #0087ff;
     font-family: inherit;
-    font-size: 0.71rem;
+    font-size: 0.73rem;
     font-weight: 700;
-    padding: 3px 9px;
+    min-height: 30px;
+    padding: 4px 11px;
     border-radius: 999px;
     cursor: pointer;
 }
@@ -10277,25 +10304,348 @@ body.app-shell-body:not(.admin-body) .btn {
     background: #dbeafe;
 }
 
-.tc-thread-readonly-bar {
+.ext-tc-readonly-footer {
     background: #ffffff;
     border-top: 1px solid #e2e8f0;
-    padding: 10px 14px;
+    padding: 12px 16px;
     display: flex;
     align-items: center;
     justify-content: center;
-    gap: 6px;
-    font-size: 0.73rem;
+    gap: 7px;
+    font-size: 0.75rem;
     font-weight: 600;
     color: #64748b;
+    flex-shrink: 0;
+}
+
+/* ------------------------------
+   2) STANDALONE ANDROID / GOOGLE MESSAGES APP (#androidSmsAppScreen)
+   Pure Android SMS Box Aesthetics (ZERO Truecaller Branding)
+   ------------------------------ */
+
+.ext-sms-screen {
+    background: #ffffff;
+}
+
+.ext-sms-topbar {
+    background: #ffffff;
+    border-bottom: 1px solid #e8eaed;
+    padding: 6px 12px 6px 6px;
+    min-height: 58px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    flex-shrink: 0;
+}
+
+.ext-sms-topbar-left {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
+}
+
+.ext-sms-header-identity {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-width: 0;
+}
+
+.ext-sms-app-mark {
+    width: 34px;
+    height: 34px;
+    border-radius: 50%;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+}
+
+.ext-sms-monogram {
+    width: 34px;
+    height: 34px;
+    border-radius: 50%;
+    background: linear-gradient(135deg, #1a73e8 0%, #0b57d0 100%);
+    color: #ffffff;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 0.76rem;
+    font-weight: 800;
+    letter-spacing: 0.02em;
+}
+
+.ext-sms-title-col {
+    min-width: 0;
+}
+
+.ext-sms-title {
+    font-size: 1.06rem;
+    font-weight: 700;
+    color: #1f1f1f;
+    line-height: 1.2;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.ext-sms-subtitle {
+    font-size: 0.72rem;
+    font-weight: 500;
+    color: #5f6368;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.ext-sms-header-action {
+    border: none;
+    background: #eef3fb;
+    color: #0b57d0;
+    font-family: inherit;
+    font-size: 0.76rem;
+    font-weight: 700;
+    min-height: 36px;
+    padding: 7px 13px;
+    border-radius: 999px;
+    cursor: pointer;
+    white-space: nowrap;
+}
+
+.ext-sms-header-action:hover {
+    background: #dce7fa;
+}
+
+.ext-sms-body {
+    flex: 1;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+}
+
+.ext-sms-inbox-view {
+    flex: 1;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    background: #ffffff;
+}
+
+.ext-sms-thread-list {
+    flex: 1;
+    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+}
+
+.sms-thread-item {
+    display: flex;
+    align-items: center;
+    gap: 13px;
+    padding: 14px 16px;
+    border: none;
+    border-bottom: 1px solid #f1f3f4;
+    background: #ffffff;
+    text-align: left;
+    width: 100%;
+    cursor: pointer;
+    font-family: inherit;
+    transition: background 0.14s ease;
+}
+
+.sms-thread-item:hover {
+    background: #f8f9fa;
+}
+
+.sms-thread-item.is-unread {
+    background: #f4f8fe;
+}
+
+.sms-thread-avatar {
+    width: 44px;
+    height: 44px;
+    border-radius: 50%;
+    background: linear-gradient(135deg, #1a73e8 0%, #0b57d0 100%);
+    color: #ffffff;
+    font-size: 0.8rem;
+    font-weight: 800;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+}
+
+.sms-thread-main {
+    flex: 1;
+    min-width: 0;
+}
+
+.sms-thread-top {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 8px;
+}
+
+.sms-thread-sender {
+    font-size: 0.94rem;
+    font-weight: 600;
+    color: #1f1f1f;
+    font-family: 'JetBrains Mono', monospace;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.sms-thread-item.is-unread .sms-thread-sender {
+    font-weight: 800;
+}
+
+.sms-thread-time {
+    font-size: 0.72rem;
+    color: #5f6368;
+    font-weight: 500;
+    white-space: nowrap;
+}
+
+.sms-thread-item.is-unread .sms-thread-time {
+    color: #0b57d0;
+    font-weight: 700;
+}
+
+.sms-thread-bottom {
+    margin-top: 3px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+}
+
+.sms-thread-snippet {
+    font-size: 0.82rem;
+    color: #5f6368;
+    line-height: 1.38;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+}
+
+.sms-thread-item.is-unread .sms-thread-snippet {
+    color: #1f1f1f;
+    font-weight: 600;
+}
+
+.sms-thread-unread-dot {
+    width: 9px;
+    height: 9px;
+    border-radius: 50%;
+    background: #0b57d0;
+    flex-shrink: 0;
+}
+
+/* Android SMS Box Thread View */
+.ext-sms-thread-view {
+    flex: 1;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    background: #ffffff;
+}
+
+.ext-sms-thread-scroll {
+    flex: 1;
+    overflow-y: auto;
+    padding: 16px 14px 20px;
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+}
+
+.sms-date-divider {
+    align-self: center;
+    font-size: 0.72rem;
+    font-weight: 600;
+    color: #5f6368;
+    padding: 4px 10px;
+}
+
+.sms-bubble-row {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    max-width: 88%;
+    gap: 4px;
+    border-radius: 18px;
+}
+
+.sms-bubble-row.sms-msg-highlighted {
+    animation: smsMsgHighlightPulse 1.8s ease-out;
+}
+
+@keyframes smsMsgHighlightPulse {
+    0% { box-shadow: 0 0 0 4px rgba(11, 87, 208, 0.36); }
+    100% { box-shadow: 0 0 0 0 rgba(11, 87, 208, 0); }
+}
+
+.sms-bubble-surface {
+    background: #e9eef6;
+    color: #1f1f1f;
+    border-radius: 20px 20px 20px 6px;
+    padding: 12px 15px;
+    font-size: 0.88rem;
+    line-height: 1.5;
+    word-break: break-word;
+}
+
+.sms-bubble-footer {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding-left: 6px;
+    font-size: 0.7rem;
+    color: #5f6368;
+    font-weight: 500;
+}
+
+.sms-bubble-copy-btn {
+    border: none;
+    background: transparent;
+    color: #0b57d0;
+    font-family: inherit;
+    font-size: 0.72rem;
+    font-weight: 700;
+    padding: 2px 6px;
+    border-radius: 999px;
+    cursor: pointer;
+}
+
+.sms-bubble-copy-btn:hover {
+    background: rgba(11, 87, 208, 0.08);
+}
+
+.ext-sms-readonly-footer {
+    background: #f8f9fa;
+    border-top: 1px solid #e8eaed;
+    padding: 12px 16px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 7px;
+    font-size: 0.76rem;
+    font-weight: 500;
+    color: #5f6368;
+    flex-shrink: 0;
 }
 
 .tc-inbox-empty {
-    padding: 44px 20px;
+    padding: 48px 22px;
     text-align: center;
     color: #64748b;
-    font-size: 0.85rem;
-    line-height: 1.5;
+    font-size: 0.86rem;
+    line-height: 1.55;
 }
 
 @media print {
