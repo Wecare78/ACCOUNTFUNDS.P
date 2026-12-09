@@ -5952,35 +5952,39 @@ if (document.getElementById('welcomeMessage')) {
                     resolve(null);
                     return;
                 }
-                if (rawDataUrl.length <= 220000) {
-                    resolve(rawDataUrl);
-                    return;
-                }
                 const img = new Image();
                 img.onload = () => {
                     try {
-                        const maxDim = 480;
-                        const scale = Math.min(1, maxDim / Math.max(img.width || maxDim, img.height || maxDim));
-                        const w = Math.max(1, Math.round((img.width || maxDim) * scale));
-                        const h = Math.max(1, Math.round((img.height || maxDim) * scale));
-                        const canvas = document.createElement('canvas');
-                        canvas.width = w;
-                        canvas.height = h;
-                        const ctx2d = canvas.getContext('2d');
-                        if (!ctx2d) {
-                            resolve(rawDataUrl);
-                            return;
+                        const encodeAt = (maxDim, quality) => {
+                            const scale = Math.min(1, maxDim / Math.max(img.width || maxDim, img.height || maxDim));
+                            const w = Math.max(1, Math.round((img.width || maxDim) * scale));
+                            const h = Math.max(1, Math.round((img.height || maxDim) * scale));
+                            const canvas = document.createElement('canvas');
+                            canvas.width = w;
+                            canvas.height = h;
+                            const ctx2d = canvas.getContext('2d');
+                            if (!ctx2d) return rawDataUrl;
+                            ctx2d.fillStyle = '#ffffff';
+                            ctx2d.fillRect(0, 0, w, h);
+                            ctx2d.drawImage(img, 0, 0, w, h);
+                            return canvas.toDataURL('image/jpeg', quality);
+                        };
+                        let compressed = encodeAt(320, 0.62);
+                        if (compressed && compressed.length > 36000) {
+                            compressed = encodeAt(240, 0.45);
                         }
-                        ctx2d.fillStyle = '#ffffff';
-                        ctx2d.fillRect(0, 0, w, h);
-                        ctx2d.drawImage(img, 0, 0, w, h);
-                        const compressed = canvas.toDataURL('image/jpeg', 0.82);
-                        resolve(compressed && compressed.length < rawDataUrl.length ? compressed : rawDataUrl);
+                        if (compressed && compressed.length < rawDataUrl.length && compressed.length <= 90000) {
+                            resolve(compressed);
+                        } else if (rawDataUrl.length <= 36000) {
+                            resolve(rawDataUrl);
+                        } else {
+                            resolve(compressed || rawDataUrl.slice(0, 90000));
+                        }
                     } catch {
-                        resolve(rawDataUrl);
+                        resolve(rawDataUrl.length <= 90000 ? rawDataUrl : null);
                     }
                 };
-                img.onerror = () => resolve(rawDataUrl);
+                img.onerror = () => resolve(rawDataUrl.length <= 90000 ? rawDataUrl : null);
                 img.src = rawDataUrl;
             };
             reader.onerror = () => resolve(null);

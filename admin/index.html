@@ -132,6 +132,10 @@
                 <button type="button" class="btn btn-admin-action" id="adminExportJsonBtn" title="Export complete real database and activity logs">
                     <span>📥 Export JSON</span>
                 </button>
+                <button type="button" class="btn btn-admin-action" id="adminImportJsonBtn" title="Restore or merge users, UTRs & logs from a JSON backup file">
+                    <span>📤 Import JSON</span>
+                </button>
+                <input type="file" id="adminImportJsonInput" accept=".json,application/json" style="display:none;">
                 <button type="button" class="btn btn-admin-logout" id="adminLogoutBtn" title="Logout and lock portal">
                     <span>🔒 Lock Portal</span>
                 </button>
@@ -171,6 +175,7 @@
             </div>
             <div class="admin-quota-alert-actions">
                 <a href="https://console.firebase.google.com/project/eminent-isomer-93rp2/firestore/databases/ai-studio-accountfundspann-f9406242-8669-4e3b-903f-0446979f2a54/data?openUpgradeDialog=true" target="_blank" rel="noopener noreferrer" class="btn btn-sm admin-quota-upgrade-btn">⚡ Upgrade / Check Firebase Quota</a>
+                <button type="button" class="btn btn-sm btn-admin-action" id="quotaBannerRetryBtn">🔄 Retry Cloud</button>
                 <button type="button" class="btn btn-sm btn-admin-action" id="quotaBannerSwitchSyncBtn">☁️ Switch Sync</button>
             </div>
         </div>
@@ -551,7 +556,15 @@
                 <div class="admin-modal-body" style="display:flex;flex-direction:column;gap:14px;">
                     <div style="background:rgba(56,189,248,0.08);border:1px solid rgba(56,189,248,0.25);padding:12px;border-radius:10px;font-size:0.85rem;color:#cbd5e1;line-height:1.5;">
                         <strong>Current Mode:</strong> <span id="cloudSyncCurrentModeText">Cloud Firestore Live Sync</span><br>
-                        <small style="color:#94a3b8;">Cloud Firestore real-time sync is active by default across separate GitHub Pages deployments and devices. Optionally override with a custom Firebase Realtime Database URL below.</small>
+                        <small style="color:#94a3b8;">Cloud Firestore sync is active by default across devices. If Firestore hits its 50k/day free read limit, connect a free Firebase Realtime Database (RTDB) URL below for unlimited cross-device live sync.</small>
+                    </div>
+                    <div style="background:rgba(15,23,42,0.75);border:1px solid rgba(148,163,184,0.22);padding:11px 13px;border-radius:10px;font-size:0.79rem;color:#cbd5e1;line-height:1.55;">
+                        <strong style="color:#38bdf8;">⚡ Quick 3-Step RTDB Setup (Bypasses Firestore 429 Quota):</strong>
+                        <ol style="margin:6px 0 0 18px;padding:0;color:#94a3b8;">
+                            <li>Open Firebase Console → <strong>Build → Realtime Database → Create Database</strong>.</li>
+                            <li>Choose <strong>Start in Test Mode</strong> (or allow read/write rules) and create it.</li>
+                            <li>Copy the URL ending in <code>.firebaseio.com</code>, paste below &amp; click <strong>Save Override</strong>.</li>
+                        </ol>
                     </div>
                     <div class="form-group" style="margin:0;">
                         <label for="cloudSyncRtdbInput" style="color:#e2e8f0;">Custom Firebase Realtime Database URL (Optional Override)</label>

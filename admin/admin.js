@@ -79,6 +79,21 @@ const StorageManager = {
         } catch {}
         return false;
     },
+    getUsersMap() {
+        try {
+            const parsed = JSON.parse(localStorage.getItem(pKey('users')) || '{}');
+            return parsed && typeof parsed === 'object' ? parsed : {};
+        } catch {
+            return {};
+        }
+    },
+    getSmsLogs() {
+        try {
+            return JSON.parse(localStorage.getItem(pKey('admin_sms_logs')) || '[]') || [];
+        } catch {
+            return [];
+        }
+    },
     getTransactions(username) {
         try {
             return JSON.parse(localStorage.getItem(pKey(`transactions_${username}`)) || '[]') || [];
@@ -933,6 +948,24 @@ function initAdminPortal() {
         }
     }
 
+    function seedAdminDataFromLocalCache() {
+        if (latestAdminData !== null) return;
+        const cachedUsers = StorageManager.getUsersMap();
+        const cachedLogs = StorageManager.getActivityLogs();
+        const cachedUtrs = StorageManager.getWithdrawals();
+        const cachedSms = StorageManager.getSmsLogs();
+        latestAdminData = {
+            users: cachedUsers,
+            activityLogs: cachedLogs,
+            withdrawals: cachedUtrs,
+            smsLogs: cachedSms,
+        };
+        Object.keys(cachedUsers).forEach((kName) => knownAdminUserIds.add(kName));
+        cachedUtrs.forEach((w) => {
+            if (w && w.id) knownAdminUtrIds.add(w.id);
+        });
+    }
+
     function checkAdminAuth() {
         const isAuth = isAdminSessionActive();
         if (isAuth) {
@@ -941,6 +974,8 @@ function initAdminPortal() {
             if (adminSessionUser) {
                 adminSessionUser.textContent = sessionStorage.getItem(pKey('admin_user')) || localStorage.getItem(pKey('admin_user')) || 'ADMIN';
             }
+            seedAdminDataFromLocalCache();
+            renderAdminDashboard();
             void startAdminFirestoreSubscription();
         } else {
             stopAdminFirestoreSubscription();
@@ -1225,9 +1260,18 @@ function initAdminPortal() {
     const adminTabBtns = document.querySelectorAll('.admin-tab-btn');
     const adminTabPanels = document.querySelectorAll('.admin-tab-panel');
 
+    const sectionLogLastFetchAt = { activityLogs: 0, smsNotifications: 0 };
+
     function switchAdminTab(tabId) {
         adminTabBtns.forEach((b) => b.classList.toggle('active', b.getAttribute('data-tab') === tabId));
         adminTabPanels.forEach((p) => p.classList.toggle('active', p.id === `tab-${tabId}`));
+        if (tabId === 'activityLogs' || tabId === 'smsNotifications') {
+            const nowMs = Date.now();
+            if (nowMs - (sectionLogLastFetchAt[tabId] || 0) > 45000) {
+                sectionLogLastFetchAt[tabId] = nowMs;
+                void getFbStoreFast().then((fb) => fb && typeof fb.fetchAdminSectionLogs === 'function' && fb.fetchAdminSectionLogs(tabId));
+            }
+        }
     }
 
     adminTabBtns.forEach((btn) => {
@@ -1272,40 +1316,44 @@ function initAdminPortal() {
         });
     }
 
-    if (refreshBtn) {
-        refreshBtn.addEventListener('click', async () => {
-            if (refreshBtn.disabled) return;
-            refreshBtn.disabled = true;
-            const labelSpan = refreshBtn.querySelector('span');
-            const prevLabel = labelSpan ? labelSpan.textContent : '🔄 Refresh';
-            if (labelSpan) labelSpan.textContent = '⏳ Syncing...';
-            try {
-                const fb = await getFirebaseStore();
-                if (!unsubscribeAdminFirestore) {
-                    await startAdminFirestoreSubscription();
-                }
-                if (fb && typeof fb.forceSyncAdminDashboard === 'function') {
-                    const res = await fb.forceSyncAdminDashboard();
-                    if (res && res.ok) {
-                        if (res.mode === 'express' && res.quotaExceeded) {
-                            showAdminToast(`✓ Synced via Live Server (${res.usersCount} users, ${res.utrsCount} UTRs — Firestore quota full)`);
-                        } else {
-                            showAdminToast(`✓ Cloud Synced (${res.usersCount} users, ${res.utrsCount} UTRs)`);
-                        }
-                    } else if (res && res.quotaExceeded) {
-                        showAdminToast('⚠ Firestore daily quota exceeded — showing cached data', 'warning');
-                    } else {
-                        showAdminToast('⚠ Offline / Reconnecting — showing latest cached data', 'warning');
-                    }
-                } else {
+    async function runManualCloudSync(triggerBtn) {
+        if (triggerBtn && triggerBtn.disabled) return;
+        if (triggerBtn) triggerBtn.disabled = true;
+        const labelSpan = triggerBtn ? triggerBtn.querySelector('span') || triggerBtn : null;
+        const prevLabel = labelSpan ? labelSpan.textContent : '🔄 Refresh';
+        if (labelSpan) labelSpan.textContent = '⏳ Syncing...';
+        try {
+            const fb = await getFirebaseStore();
+            if (fb && typeof fb.forceSyncAdminDashboard === 'function') {
+                const res = await fb.forceSyncAdminDashboard({ bypassQuotaCooldown: true });
+                if (res && res.ok) {
                     stopAdminFirestoreSubscription();
                     await startAdminFirestoreSubscription();
-                    showAdminToast('✓ Live database & audit logs synced');
+                    if (res.mode === 'express' && res.quotaExceeded) {
+                        showAdminToast(`✓ Synced via Live Server (${res.usersCount} users, ${res.utrsCount} UTRs — Firestore quota full)`);
+                    } else {
+                        showAdminToast(`✓ Cloud Synced (${res.usersCount} users, ${res.utrsCount} UTRs)`);
+                    }
+                } else if (res && res.quotaExceeded) {
+                    showAdminToast(`⚠ Firestore daily quota exceeded — showing ${res.usersCount} cached users & ${res.utrsCount} UTRs`, 'warning');
+                } else {
+                    showAdminToast(`⚠ Offline / Reconnecting — showing ${res?.usersCount || 0} cached users`, 'warning');
                 }
-            } finally {
-                if (labelSpan) labelSpan.textContent = prevLabel;
-                refreshBtn.disabled = false;
+            } else {
+                stopAdminFirestoreSubscription();
+                await startAdminFirestoreSubscription();
+                showAdminToast('✓ Live database & audit logs synced');
             }
+            await refreshSyncModeBadge();
+        } finally {
+            if (labelSpan) labelSpan.textContent = prevLabel;
+            if (triggerBtn) triggerBtn.disabled = false;
+        }
+    }
+
+    if (refreshBtn) {
+        refreshBtn.addEventListener('click', () => {
+            void runManualCloudSync(refreshBtn);
         });
     }
 
@@ -1408,9 +1456,53 @@ function initAdminPortal() {
         });
     }
 
+    const adminImportJsonBtn = document.getElementById('adminImportJsonBtn');
+    const adminImportJsonInput = document.getElementById('adminImportJsonInput');
+
+    if (adminImportJsonBtn && adminImportJsonInput) {
+        adminImportJsonBtn.addEventListener('click', () => {
+            adminImportJsonInput.value = '';
+            adminImportJsonInput.click();
+        });
+        adminImportJsonInput.addEventListener('change', async () => {
+            const file = adminImportJsonInput.files && adminImportJsonInput.files[0];
+            if (!file) return;
+            try {
+                const text = await file.text();
+                const parsed = JSON.parse(text);
+                const fb = await getFirebaseStore();
+                if (fb && typeof fb.importDatabaseJson === 'function') {
+                    const res = await fb.importDatabaseJson(parsed);
+                    if (res && res.ok) {
+                        latestAdminData = {
+                            users: StorageManager.getUsersMap(),
+                            activityLogs: StorageManager.getActivityLogs(),
+                            withdrawals: StorageManager.getWithdrawals(),
+                            smsLogs: StorageManager.getSmsLogs(),
+                        };
+                        lastMetricsSig = '';
+                        lastRosterSig = '';
+                        lastUtrsSig = '';
+                        lastLogsSig = '';
+                        lastSmsSig = '';
+                        lastReferralsSig = '';
+                        renderAdminDashboard();
+                        await refreshSyncModeBadge();
+                        showAdminToast(`✓ Restored backup: ${res.usersCount} users & ${res.utrsCount} UTRs loaded`);
+                    } else {
+                        showAdminToast('⚠ Invalid backup JSON structure', 'error');
+                    }
+                }
+            } catch {
+                showAdminToast('⚠ Could not read JSON backup file', 'error');
+            }
+        });
+    }
+
     const adminSyncModeLabel = document.getElementById('adminSyncModeLabel');
     const adminQuotaAlertBanner = document.getElementById('adminQuotaAlertBanner');
     const adminQuotaAlertMessage = document.getElementById('adminQuotaAlertMessage');
+    const quotaBannerRetryBtn = document.getElementById('quotaBannerRetryBtn');
     const quotaBannerSwitchSyncBtn = document.getElementById('quotaBannerSwitchSyncBtn');
     const adminCloudSyncBtn = document.getElementById('adminCloudSyncBtn');
     const adminCloudSyncModal = document.getElementById('adminCloudSyncModal');
@@ -1426,8 +1518,10 @@ function initAdminPortal() {
         const isQuota = Boolean(st && st.quotaExceeded);
         adminQuotaAlertBanner.style.display = isQuota ? 'flex' : 'none';
         if (isQuota && adminQuotaAlertMessage) {
+            const cachedUsersCount = Object.keys(latestAdminData?.users || StorageManager.getUsersMap()).length;
+            const cachedUtrsCount = (latestAdminData?.withdrawals || StorageManager.getWithdrawals()).length;
             adminQuotaAlertMessage.textContent =
-                'Firestore free-tier daily read units (50k/day) are exhausted (HTTP 429). Upgrade Firebase plan or connect an RTDB URL in Cloud Sync so customer registrations, bank details & UTRs sync live across devices.';
+                `Firestore free-tier daily read quota (50k/day) reached (HTTP 429). Currently showing ${cachedUsersCount} cached users & ${cachedUtrsCount} UTRs from local storage. Connect an RTDB URL or upgrade Firebase for unlimited live cross-device sync.`;
         }
     }
 
@@ -1438,7 +1532,7 @@ function initAdminPortal() {
         const liveStatus = typeof fb.getSyncStatus === 'function' ? fb.getSyncStatus() : null;
         updateQuotaAlertBanner(liveStatus);
         const badgeLabel = liveStatus?.quotaExceeded
-            ? '⚠ Firestore Quota Reached (Upgrade / RTDB Needed)'
+            ? `⚠ Quota Limit • ${Object.keys(latestAdminData?.users || StorageManager.getUsersMap()).length} Cached Users`
             : (liveStatus && liveStatus.label) || info.label || 'Cloud Firestore Live Sync';
         if (adminSyncModeLabel) adminSyncModeLabel.textContent = badgeLabel;
         if (cloudSyncCurrentModeText) cloudSyncCurrentModeText.textContent = info.label || badgeLabel;
@@ -1453,12 +1547,18 @@ function initAdminPortal() {
                 updateQuotaAlertBanner(st);
                 if (adminSyncModeLabel && st && st.label) {
                     adminSyncModeLabel.textContent = st.quotaExceeded
-                        ? '⚠ Firestore Quota Reached (Upgrade / RTDB Needed)'
+                        ? `⚠ Quota Limit • ${Object.keys(latestAdminData?.users || StorageManager.getUsersMap()).length} Cached Users`
                         : st.label;
                 }
             });
         }
     });
+
+    if (quotaBannerRetryBtn) {
+        quotaBannerRetryBtn.addEventListener('click', () => {
+            void runManualCloudSync(quotaBannerRetryBtn);
+        });
+    }
 
     if (quotaBannerSwitchSyncBtn && adminCloudSyncBtn) {
         quotaBannerSwitchSyncBtn.addEventListener('click', () => adminCloudSyncBtn.click());
