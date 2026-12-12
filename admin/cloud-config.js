@@ -13,8 +13,8 @@ const CLOUD_CONFIG = {
   rtdbUrl: '',
   namespace: 'af_p2',
   appVersion: {
-    versionCode: 2,
-    versionName: '2.0.0',
+    versionCode: 3,
+    versionName: '3.0.0',
     defaultApkUrl: 'https://github.com/Wecare78/ACCOUNTFUNDS.P/releases/download/latest-apk/AccountFunds.apk',
   },
   firestoreConfig: {

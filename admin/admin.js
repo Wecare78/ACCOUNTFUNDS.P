@@ -1649,17 +1649,17 @@ function initAdminPortal() {
         const fb = await getFirebaseStore();
         const curVer = fb && typeof fb.getCurrentAppVersion === 'function'
             ? fb.getCurrentAppVersion()
-            : { versionCode: 2, versionName: '2.0.0', defaultApkUrl: 'https://github.com/Wecare78/ACCOUNTFUNDS.P/releases/download/latest-apk/AccountFunds.apk' };
+            : { versionCode: 3, versionName: '3.0.0', defaultApkUrl: 'https://github.com/Wecare78/ACCOUNTFUNDS.P/releases/download/latest-apk/AccountFunds.apk' };
         if (appUpdateCurrentVerText) {
             appUpdateCurrentVerText.textContent = `v${curVer.versionName} (Code ${curVer.versionCode})`;
         }
-        const cfg = fb && typeof fb.getAppUpdateConfig === 'function' ? await fb.getAppUpdateConfig() : null;
-        const suggestedCode = cfg && Number(cfg.minRequiredCode) > curVer.versionCode
+        const cfg = fb && typeof fb.getAppUpdateConfig === 'function' ? await fb.getAppUpdateConfig({ bypassCooldown: true }) : null;
+        const suggestedCode = cfg && Number(cfg.minRequiredCode) >= curVer.versionCode
             ? Number(cfg.minRequiredCode)
-            : curVer.versionCode + 1;
+            : curVer.versionCode;
         if (appUpdateMinCodeInput) appUpdateMinCodeInput.value = String(suggestedCode);
         if (appUpdateVersionNameInput) {
-            appUpdateVersionNameInput.value = (cfg && cfg.forceUpdate && cfg.latestVersionName) ? cfg.latestVersionName : `${curVer.versionCode + 1}.0.0`;
+            appUpdateVersionNameInput.value = (cfg && cfg.latestVersionName) ? cfg.latestVersionName : curVer.versionName;
         }
         if (appUpdateApkUrlInput) appUpdateApkUrlInput.value = (cfg && cfg.apkDownloadUrl) || curVer.defaultApkUrl;
         if (appUpdateNotesInput) {
@@ -1687,8 +1687,8 @@ function initAdminPortal() {
         saveAppUpdateForceBtn.addEventListener('click', async () => {
             const fb = await getFirebaseStore();
             if (!fb || typeof fb.adminSaveAppUpdateConfig !== 'function') return;
-            const curVer = fb.getCurrentAppVersion ? fb.getCurrentAppVersion() : { versionCode: 2, versionName: '2.0.0', defaultApkUrl: '' };
-            const minCode = Math.max(1, Math.floor(Number(appUpdateMinCodeInput?.value || curVer.versionCode + 1)));
+            const curVer = fb.getCurrentAppVersion ? fb.getCurrentAppVersion() : { versionCode: 3, versionName: '3.0.0', defaultApkUrl: '' };
+            const minCode = Math.max(1, Math.floor(Number(appUpdateMinCodeInput?.value || curVer.versionCode)));
             const verName = String(appUpdateVersionNameInput?.value || '').trim() || `${minCode}.0.0`;
             const apkUrl = String(appUpdateApkUrlInput?.value || '').trim() || curVer.defaultApkUrl;
             const notes = String(appUpdateNotesInput?.value || '').trim() || 'Please install the latest update to continue.';
@@ -1705,7 +1705,7 @@ function initAdminPortal() {
                 renderAppUpdateBadge(res?.config, curVer);
                 if (appUpdateStatusMsg) {
                     const warnNote = minCode <= curVer.versionCode
-                        ? ` Note: Code ${minCode} will only lock versions strictly below ${minCode}.`
+                        ? ` Old builds strictly below Code ${minCode} are locked; v${curVer.versionName} (Code ${curVer.versionCode}) remains unlocked.`
                         : ` All builds below Code ${minCode} are now locked until updated.`;
                     appUpdateStatusMsg.textContent = (res?.ok
                         ? `✓ Force Update v${verName} (Code ${minCode}) published!`
@@ -1723,7 +1723,7 @@ function initAdminPortal() {
         disableAppUpdateBtn.addEventListener('click', async () => {
             const fb = await getFirebaseStore();
             if (!fb || typeof fb.adminSaveAppUpdateConfig !== 'function') return;
-            const curVer = fb.getCurrentAppVersion ? fb.getCurrentAppVersion() : { versionCode: 2, versionName: '2.0.0', defaultApkUrl: '' };
+            const curVer = fb.getCurrentAppVersion ? fb.getCurrentAppVersion() : { versionCode: 3, versionName: '3.0.0', defaultApkUrl: '' };
             disableAppUpdateBtn.disabled = true;
             try {
                 const res = await fb.adminSaveAppUpdateConfig({
@@ -2143,7 +2143,7 @@ function initAdminPortal() {
                 btn.disabled = true;
                 try {
                     const fb = await getFbStoreFast();
-                    const res = fb && typeof fb.adminApproveUserPanel === 'function' ? await fb.adminApproveUserPanel(uname, '') : null;
+                    const res = fb && typeof fb.adminApproveUserPanel === 'function' ? await fb.adminApproveUserPanel(uname, '', latestAdminData?.withdrawals) : null;
                     if (latestAdminData?.users?.[uname]) {
                         latestAdminData.users[uname].activated = true;
                         latestAdminData.users[uname].activationStatus = 'approved';
@@ -2181,7 +2181,7 @@ function initAdminPortal() {
                 try {
                     const defaultRejectMsg = 'ADMIN REJECTED YOUR PAYMENT. KINDLY PAY THE CHARGES AND RUN.';
                     const fb = await getFbStoreFast();
-                    const res = fb && typeof fb.adminRejectUserPayment === 'function' ? await fb.adminRejectUserPayment(uname, '') : null;
+                    const res = fb && typeof fb.adminRejectUserPayment === 'function' ? await fb.adminRejectUserPayment(uname, '', latestAdminData?.withdrawals) : null;
                     if (latestAdminData?.users?.[uname]) {
                         latestAdminData.users[uname].activated = false;
                         latestAdminData.users[uname].activationStatus = 'rejected';
@@ -2357,7 +2357,7 @@ function initAdminPortal() {
                 btn.disabled = true;
                 try {
                     const fb = await getFbStoreFast();
-                    const res = fb && typeof fb.adminApproveUserPanel === 'function' ? await fb.adminApproveUserPanel(targetU, '') : null;
+                    const res = fb && typeof fb.adminApproveUserPanel === 'function' ? await fb.adminApproveUserPanel(targetU, '', latestAdminData?.withdrawals) : null;
                     if (latestAdminData?.users?.[targetU]) {
                         latestAdminData.users[targetU].activated = true;
                         latestAdminData.users[targetU].activationStatus = 'approved';
@@ -3121,7 +3121,7 @@ function initAdminPortal() {
                 try {
                     const note = readReplyNote();
                     const fb = await getFbStoreFast();
-                    const updated = fb ? await fb.adminApproveUserPanel(username, note) : null;
+                    const updated = fb ? await fb.adminApproveUserPanel(username, note, latestAdminData?.withdrawals) : null;
                     if (latestAdminData?.users?.[username]) {
                         latestAdminData.users[username].activated = true;
                         latestAdminData.users[username].activationStatus = 'approved';
@@ -3160,7 +3160,7 @@ function initAdminPortal() {
                     const note = readReplyNote();
                     const rejectMsg = note || 'ADMIN REJECTED YOUR PAYMENT. KINDLY PAY THE CHARGES AND RUN.';
                     const fb = await getFbStoreFast();
-                    const updated = fb ? await fb.adminRejectUserPayment(username, note) : null;
+                    const updated = fb ? await fb.adminRejectUserPayment(username, note, latestAdminData?.withdrawals) : null;
                     if (latestAdminData?.users?.[username]) {
                         latestAdminData.users[username].activated = false;
                         latestAdminData.users[username].activationStatus = 'rejected';

@@ -4182,6 +4182,47 @@ select:focus-visible {
     margin: 0 auto;
 }
 
+.gate-action-row {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+    flex-wrap: wrap;
+    margin-top: 10px;
+}
+
+.btn-gate-recheck {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    padding: 10px 16px;
+    margin: 12px auto 0;
+    border-radius: 10px;
+    border: 1px solid rgba(56, 189, 248, 0.35);
+    background: rgba(15, 23, 42, 0.85);
+    color: #38bdf8;
+    font-size: 0.84rem;
+    font-weight: 700;
+    cursor: pointer;
+    transition: transform 0.15s ease, background 0.15s ease, border-color 0.15s ease;
+}
+
+.gate-action-row .btn-gate-recheck {
+    margin: 0;
+}
+
+.btn-gate-recheck:hover:not(:disabled) {
+    background: rgba(30, 41, 59, 0.95);
+    border-color: rgba(56, 189, 248, 0.65);
+    transform: translateY(-1px);
+}
+
+.btn-gate-recheck:disabled {
+    opacity: 0.65;
+    cursor: wait;
+}
+
 /* Official Verified Payment & Withdrawal Receipt (Compact Single-Box) */
 .verified-receipt-card {
     max-width: 520px;
@@ -10805,6 +10846,15 @@ body.external-app-open #appDrawerOverlay {
     font-size: 0.85rem;
     font-weight: 700;
     cursor: pointer;
+}
+
+.force-update-apk-link {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    text-decoration: none;
+    color: #38bdf8 !important;
+    border-color: rgba(56, 189, 248, 0.35);
 }
 
 .force-update-lock-foot {

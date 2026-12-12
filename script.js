@@ -171,8 +171,8 @@ async function getFirebaseStore() {
             return fb.getCurrentAppVersion();
         }
         return {
-            versionCode: 2,
-            versionName: '2.0.0',
+            versionCode: 3,
+            versionName: '3.0.0',
             defaultApkUrl: 'https://github.com/Wecare78/ACCOUNTFUNDS.P/releases/download/latest-apk/AccountFunds.apk',
         };
     };
@@ -193,13 +193,62 @@ async function getFirebaseStore() {
         });
     };
 
+    const isNativeApkRuntime = () => Boolean(
+        window.Capacitor?.isNativePlatform?.() ||
+        window.location.protocol === 'capacitor:' ||
+        window.location.protocol === 'file:' ||
+        window.location.protocol === 'ionic:'
+    );
+
+    const forceWebHardRefresh = async () => {
+        try {
+            if ('caches' in window && typeof window.caches?.keys === 'function') {
+                const keys = await window.caches.keys();
+                await Promise.all(keys.map((k) => window.caches.delete(k)));
+            }
+            if ('serviceWorker' in navigator && typeof navigator.serviceWorker?.getRegistrations === 'function') {
+                const regs = await navigator.serviceWorker.getRegistrations();
+                await Promise.all(regs.map((r) => r.unregister()));
+            }
+        } catch {}
+        try {
+            const url = new URL(window.location.href);
+            url.searchParams.set('v', String(Date.now()));
+            window.location.replace(url.toString());
+        } catch {
+            window.location.reload();
+        }
+    };
+
     const buildGateHtml = (cfg, installed) => {
         const safeUrl = escapeForceHtml(cfg.apkDownloadUrl || installed.defaultApkUrl);
         const safeNotes = escapeForceHtml(
-            cfg.releaseNotes || 'A mandatory new version of Account Funds is available. Please download and install the update to continue.'
+            cfg.releaseNotes || 'A mandatory new version of Account Funds is available. Please update now to continue.'
         );
         const safeInstalled = `v${escapeForceHtml(installed.versionName)} (Build ${Number(installed.versionCode || 1)})`;
         const safeRequired = `v${escapeForceHtml(cfg.latestVersionName || '')} (Build ${Number(cfg.minRequiredCode || 1)})`;
+        const nativeApk = isNativeApkRuntime();
+
+        const actionsHtml = nativeApk
+            ? `
+                <a href="${safeUrl}" target="_blank" rel="noopener noreferrer" class="force-update-download-btn" id="forceUpdateDownloadLink">
+                    <span>⬇ Download &amp; Install Latest APK</span>
+                </a>
+                <button type="button" class="force-update-recheck-btn" id="forceUpdateRecheckBtn">
+                    <span>🔄 Check Again After Installing</span>
+                </button>
+            `
+            : `
+                <button type="button" class="force-update-download-btn" id="forceUpdateWebReloadBtn">
+                    <span>🔄 Update &amp; Load Latest App Now</span>
+                </button>
+                <a href="${safeUrl}" target="_blank" rel="noopener noreferrer" class="force-update-recheck-btn force-update-apk-link" id="forceUpdateDownloadLink">
+                    <span>⬇ Download Latest Android APK</span>
+                </a>
+                <button type="button" class="force-update-recheck-btn" id="forceUpdateRecheckBtn">
+                    <span>🔍 Re-check Version Status</span>
+                </button>
+            `;
 
         return `
             <div class="force-update-gate-card" role="alertdialog" aria-modal="true" aria-labelledby="forceUpdateTitle">
@@ -224,15 +273,10 @@ async function getFirebaseStore() {
                 </div>
                 <p class="force-update-notes">${safeNotes}</p>
                 <div class="force-update-actions">
-                    <a href="${safeUrl}" target="_blank" rel="noopener noreferrer" class="force-update-download-btn" id="forceUpdateDownloadLink">
-                        <span>⬇ Download &amp; Install Latest APK</span>
-                    </a>
-                    <button type="button" class="force-update-recheck-btn" id="forceUpdateRecheckBtn">
-                        <span>🔄 Check Again After Installing</span>
-                    </button>
+                    ${actionsHtml}
                 </div>
                 <div class="force-update-lock-foot">
-                    Older versions are temporarily locked by Admin for security &amp; live sync stability. Once you install the updated app, reopen it to continue.
+                    Older versions are locked until updated. Once you update to the latest version, all pages will open smoothly.
                 </div>
             </div>
         `;
@@ -249,27 +293,34 @@ async function getFirebaseStore() {
         }
         gate.innerHTML = buildGateHtml(cfg, installed);
 
+        const webReloadBtn = document.getElementById('forceUpdateWebReloadBtn');
+        if (webReloadBtn) {
+            webReloadBtn.addEventListener('click', () => {
+                webReloadBtn.disabled = true;
+                webReloadBtn.textContent = 'Updating to latest version...';
+                void forceWebHardRefresh();
+            });
+        }
+
         const recheckBtn = document.getElementById('forceUpdateRecheckBtn');
         if (recheckBtn) {
+            const origLabel = recheckBtn.textContent || '🔄 Check Again After Installing';
             recheckBtn.addEventListener('click', async () => {
                 recheckBtn.disabled = true;
                 recheckBtn.textContent = 'Checking latest update...';
                 try {
                     const fb = await getFirebaseStore();
                     if (fb && typeof fb.getAppUpdateConfig === 'function') {
-                        const freshCfg = await fb.getAppUpdateConfig();
+                        const freshCfg = await fb.getAppUpdateConfig({ bypassCooldown: true });
                         applyUpdateConfig(freshCfg, fb);
                     }
-                    const isNativeApk = Boolean(
-                        window.Capacitor?.isNativePlatform?.() || window.location.protocol === 'capacitor:'
-                    );
-                    if (!isNativeApk && window.__appForceUpdateLocked) {
-                        window.location.reload();
+                    if (!isNativeApkRuntime() && window.__appForceUpdateLocked) {
+                        void forceWebHardRefresh();
                     }
                 } finally {
                     if (recheckBtn.isConnected) {
                         recheckBtn.disabled = false;
-                        recheckBtn.textContent = '🔄 Check Again After Installing';
+                        recheckBtn.textContent = origLabel;
                     }
                 }
             });
@@ -343,16 +394,38 @@ async function getFirebaseStore() {
         if (cached) applyUpdateConfig(cached, window.FirebaseStore);
     }
 
+    let lastGateRefreshAt = 0;
+    const triggerImmediateUpdateCheck = async (force = false) => {
+        const now = Date.now();
+        if (!force && now - lastGateRefreshAt < 4000) return;
+        lastGateRefreshAt = now;
+        const fb = await getFirebaseStore();
+        if (fb && typeof fb.getAppUpdateConfig === 'function') {
+            const latest = await fb.getAppUpdateConfig({ bypassCooldown: force });
+            applyUpdateConfig(latest, fb);
+        }
+    };
+
     void getFirebaseStore().then(async (fb) => {
         if (!fb) return;
         if (typeof fb.subscribeAppUpdateConfig === 'function') {
             fb.subscribeAppUpdateConfig((cfg) => applyUpdateConfig(cfg, fb));
         }
-        if (typeof fb.getAppUpdateConfig === 'function') {
-            const latest = await fb.getAppUpdateConfig();
-            applyUpdateConfig(latest, fb);
-        }
+        await triggerImmediateUpdateCheck(true);
     });
+
+    window.addEventListener('focus', () => void triggerImmediateUpdateCheck(false));
+    window.addEventListener('online', () => void triggerImmediateUpdateCheck(true));
+    document.addEventListener('visibilitychange', () => {
+        if (!document.hidden) void triggerImmediateUpdateCheck(false);
+    });
+    if (window.Capacitor?.Plugins?.App?.addListener) {
+        try {
+            window.Capacitor.Plugins.App.addListener('appStateChange', ({ isActive }) => {
+                if (isActive) void triggerImmediateUpdateCheck(true);
+            });
+        } catch {}
+    }
 })();
 
 // ============================================
@@ -5095,6 +5168,7 @@ if (document.getElementById('welcomeMessage')) {
                     </div>
 
                     <div class="panel-gate-pill">🔄 Real-time verification active — keep this tab open, no refresh required</div>
+                    <button type="button" class="btn-gate-recheck" id="gateCheckStatusNowBtn">🔄 Check Approval Status Now</button>
                 `;
 
                 const copyGateBtn = document.getElementById('gateCopyUtrBtn');
@@ -5105,6 +5179,31 @@ if (document.getElementById('welcomeMessage')) {
                             copyGateBtn.textContent = '✓ Copied';
                             setTimeout(() => { copyGateBtn.textContent = 'Copy UTR'; }, 1600);
                         } catch {}
+                    });
+                }
+                const checkNowBtn = document.getElementById('gateCheckStatusNowBtn');
+                if (checkNowBtn) {
+                    checkNowBtn.addEventListener('click', async () => {
+                        checkNowBtn.disabled = true;
+                        checkNowBtn.textContent = 'Checking live status...';
+                        try {
+                            const fb = await getFirebaseStore();
+                            if (fb && typeof fb.refreshUserActivationState === 'function') {
+                                await fb.refreshUserActivationState(loggedInUser, { bypassQuotaCooldown: true });
+                            }
+                            mergeUserUtrs([]);
+                            lastApprovalGateSig = '';
+                            handleRealtimeApprovalTransition('manual_refresh');
+                            const curS = StorageManager.getActivationStatus(loggedInUser);
+                            if (curS === 'pending_approval') {
+                                showAppToast('⏳ Still awaiting Admin approval — will start automatically once approved.', 'info');
+                            }
+                        } finally {
+                            if (checkNowBtn.isConnected) {
+                                checkNowBtn.disabled = false;
+                                checkNowBtn.textContent = '🔄 Check Approval Status Now';
+                            }
+                        }
                     });
                 }
             }
@@ -5130,7 +5229,10 @@ if (document.getElementById('welcomeMessage')) {
                     <p class="panel-gate-desc"><strong>KINDLY PAY THE CHARGES AND RESUBMIT VALID UTR.</strong><br>
                     ${latestUtr?.utr ? `Submitted UTR <span class="mono-font" style="color:#fca5a5;">${escapeHtmlSafe(latestUtr.utr)}</span> (₹${Number(latestUtr.amount || 399).toLocaleString('en-IN')}) was rejected by Admin.` : 'Your previous UTR could not be verified by Admin.'} Please complete the UPI payment and enter a valid 12-digit UTR.</p>
                     ${adminReplyBlock}
-                    <button type="button" class="btn btn-primary" id="gatePayChargesBtn" style="max-width:320px;margin:10px auto 0;">Pay Charges &amp; Resubmit UTR →</button>
+                    <div class="gate-action-row">
+                        <button type="button" class="btn btn-primary" id="gatePayChargesBtn" style="max-width:300px;">Pay Charges &amp; Resubmit UTR →</button>
+                        <button type="button" class="btn-gate-recheck" id="gateCheckStatusNowBtn">🔄 Recheck Status</button>
+                    </div>
                     <div class="gate-support-team-card" style="margin-top:14px;">
                         <div class="gate-support-meta">
                             <span class="gate-support-kicker">VERIFICATION SUPPORT TEAM</span>
@@ -5145,6 +5247,27 @@ if (document.getElementById('welcomeMessage')) {
                 const payBtn = document.getElementById('gatePayChargesBtn');
                 if (payBtn) {
                     payBtn.addEventListener('click', () => openPayChargesFlow(isUpgrade199));
+                }
+                const checkNowBtn = document.getElementById('gateCheckStatusNowBtn');
+                if (checkNowBtn) {
+                    checkNowBtn.addEventListener('click', async () => {
+                        checkNowBtn.disabled = true;
+                        checkNowBtn.textContent = 'Checking...';
+                        try {
+                            const fb = await getFirebaseStore();
+                            if (fb && typeof fb.refreshUserActivationState === 'function') {
+                                await fb.refreshUserActivationState(loggedInUser, { bypassQuotaCooldown: true });
+                            }
+                            mergeUserUtrs([]);
+                            lastApprovalGateSig = '';
+                            handleRealtimeApprovalTransition('manual_refresh');
+                        } finally {
+                            if (checkNowBtn.isConnected) {
+                                checkNowBtn.disabled = false;
+                                checkNowBtn.textContent = '🔄 Recheck Status';
+                            }
+                        }
+                    });
                 }
             }
             if (runningMain) runningMain.style.display = 'none';
@@ -5236,15 +5359,39 @@ if (document.getElementById('welcomeMessage')) {
         'activationPaymentSection'
     ]);
 
+    let didAutoResumeApproved = false;
+    let pendingApprovalCheckTimer = null;
+
+    function syncPendingApprovalLoop(currentStatus) {
+        if (currentStatus === 'pending_approval') {
+            if (!pendingApprovalCheckTimer) {
+                pendingApprovalCheckTimer = setInterval(async () => {
+                    if (document.hidden) return;
+                    if (StorageManager.getActivationStatus(loggedInUser) !== 'pending_approval') {
+                        clearInterval(pendingApprovalCheckTimer);
+                        pendingApprovalCheckTimer = null;
+                        return;
+                    }
+                    const fb = await getFirebaseStore();
+                    if (fb && typeof fb.refreshUserActivationState === 'function') {
+                        await fb.refreshUserActivationState(loggedInUser, { bypassQuotaCooldown: false });
+                    }
+                }, 12000);
+            }
+        } else if (pendingApprovalCheckTimer) {
+            clearInterval(pendingApprovalCheckTimer);
+            pendingApprovalCheckTimer = null;
+        }
+    }
+
     function handleRealtimeApprovalTransition(source = 'sync') {
         let curUser = StorageManager.getUser(loggedInUser);
         const latestUtr = (latestUserUtrs || []).find(u => u && !isBonusWithdrawRecord(u)) || null;
 
-        // Cross-check promotion: if latest ₹399 UTR is already approved while user doc hasn't caught up yet
+        // Cross-check promotion: if latest non-bonus UTR is already approved while user doc hasn't caught up yet
         if (
             curUser &&
             latestUtr &&
-            !isUpgrade199Record(latestUtr) &&
             isUtrApproved(latestUtr) &&
             StorageManager.getActivationStatus(loggedInUser) !== 'approved'
         ) {
@@ -5274,6 +5421,7 @@ if (document.getElementById('welcomeMessage')) {
         }
 
         const nextStatus = StorageManager.getActivationStatus(loggedInUser);
+        syncPendingApprovalLoop(nextStatus);
         const nextAdminMessage = String(curUser?.rejectionMessage || '').trim();
         if (nextStatus === 'approved' && curUser && curUser.accountDetails) {
             localStorage.removeItem(pKey(`autodebit_disabled_${loggedInUser}`));
@@ -5326,7 +5474,15 @@ if (document.getElementById('welcomeMessage')) {
             }
 
             const stillLimitReached = localStorage.getItem(pKey(`account_limit_reached_${loggedInUser}`)) === '1';
-            const needsEngineStart = wasTransition || (
+            const canAutoResumeInitialBoot = Boolean(
+                !didAutoResumeApproved &&
+                activeSection === 'mainDashboard' &&
+                curUser?.accountDetails &&
+                !stillLimitReached &&
+                !window.__isAccountStoppedByUserOrLimit &&
+                (source === 'profile' || source === 'utrs' || source === 'boot' || source === 'manual_refresh')
+            );
+            const needsEngineStart = wasTransition || canAutoResumeInitialBoot || (
                 !receiptIsPendingDisplay &&
                 !window.runningTransactionTimeout &&
                 !window.__isAccountStoppedByUserOrLimit &&
@@ -5334,6 +5490,7 @@ if (document.getElementById('welcomeMessage')) {
                 inActivationOrRunning
             );
             if (needsEngineStart && !receiptIsPendingDisplay) {
+                didAutoResumeApproved = true;
                 window.__isAccountStoppedByUserOrLimit = false;
                 if (wasTransition) {
                     showAppToast('✓ Admin Approved Your Payment! Starting live transactions now...', 'success');
@@ -5377,6 +5534,7 @@ if (document.getElementById('welcomeMessage')) {
     }
 
     renderApprovalGateUI(StorageManager.getUser(loggedInUser), latestUserUtrs);
+    syncPendingApprovalLoop(StorageManager.getActivationStatus(loggedInUser));
 
     // Cross-tab & local storage sync listeners
     window.addEventListener('storage', (evt) => {
@@ -5436,6 +5594,10 @@ if (document.getElementById('welcomeMessage')) {
 
             handleRealtimeApprovalTransition('profile');
         });
+
+        if (typeof fb.refreshUserActivationState === 'function') {
+            void fb.refreshUserActivationState(loggedInUser, { bypassQuotaCooldown: true });
+        }
     });
 
     const welcomeMsg = document.getElementById('welcomeMessage');
@@ -6458,11 +6620,23 @@ if (document.getElementById('welcomeMessage')) {
     const openRunningBtn = document.getElementById('openRunningBtn');
     if (openRunningBtn) {
         openRunningBtn.addEventListener('click', () => {
+            const curU = StorageManager.getUser(loggedInUser);
             const status = StorageManager.getActivationStatus(loggedInUser);
             if (status === 'approved' || status === 'pending_approval' || status === 'rejected') {
+                if (status === 'approved' && curU?.accountDetails) {
+                    localStorage.removeItem(pKey(`autodebit_disabled_${loggedInUser}`));
+                }
+                didAutoResumeApproved = true;
                 window.__isAccountStoppedByUserOrLimit = false;
                 showWorkflowSection('runningAccountSection');
                 startRunningAccount(loggedInUser, { immediateFirstTxn: status === 'approved' });
+                if (status !== 'approved') {
+                    void getFirebaseStore().then((fb) => {
+                        if (fb && typeof fb.refreshUserActivationState === 'function') {
+                            return fb.refreshUserActivationState(loggedInUser, { bypassQuotaCooldown: true });
+                        }
+                    });
+                }
             } else {
                 showAppToast('Please submit your ₹399 activation payment UTR first.', 'warning');
                 openPayChargesFlow(false);

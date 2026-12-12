@@ -1337,8 +1337,8 @@ async function startServer() {
   app.get('/api/app/update-config', (_req: Request, res: Response) => {
     const defaultConfig: AppUpdateConfig = {
       id: 'app_update',
-      minRequiredCode: 2,
-      latestVersionName: '2.0.0',
+      minRequiredCode: 3,
+      latestVersionName: '3.0.0',
       apkDownloadUrl: 'https://github.com/Wecare78/ACCOUNTFUNDS.P/releases/download/latest-apk/AccountFunds.apk',
       releaseNotes: 'A new update is available. Please download and install the latest version to continue.',
       forceUpdate: false,
@@ -1358,8 +1358,8 @@ async function startServer() {
     const minCodeRaw = Number(body.minRequiredCode);
     const cleanConfig: AppUpdateConfig = {
       id: 'app_update',
-      minRequiredCode: Number.isFinite(minCodeRaw) && minCodeRaw >= 1 ? Math.floor(minCodeRaw) : 2,
-      latestVersionName: String(body.latestVersionName || '2.0.0').trim().slice(0, 32) || '2.0.0',
+      minRequiredCode: Number.isFinite(minCodeRaw) && minCodeRaw >= 1 ? Math.floor(minCodeRaw) : 3,
+      latestVersionName: String(body.latestVersionName || '3.0.0').trim().slice(0, 32) || '3.0.0',
       apkDownloadUrl:
         String(
           body.apkDownloadUrl ||
